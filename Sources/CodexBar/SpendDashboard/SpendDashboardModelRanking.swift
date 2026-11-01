@@ -78,12 +78,20 @@ func spendDashboardShareText(_ share: Double) -> String {
 struct SpendModelRankingRows: View {
     let group: SpendDashboardModel.CurrencyGroup
     @State private var showsAllRows = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if let ranking = SpendModelRanking.make(self.group.models) {
             VStack(alignment: .leading, spacing: 0) {
+                let visibleCount = SpendModelRanking.visibleRowCount(
+                    total: ranking.rows.count,
+                    showsAll: self.showsAllRows)
                 if let basis = ranking.basis {
                     HStack {
+                        SpendModelColorLegend(
+                            items: Self.legendItems(
+                                ranking.rows.prefix(visibleCount).map(\.model),
+                                dark: self.colorScheme == .dark))
                         Spacer()
                         Text(basis == .cost ? L("Estimated spend") : L("Tracked tokens"))
                             .font(.caption)
@@ -91,9 +99,6 @@ struct SpendModelRankingRows: View {
                     }
                     .padding(.bottom, 2)
                 }
-                let visibleCount = SpendModelRanking.visibleRowCount(
-                    total: ranking.rows.count,
-                    showsAll: self.showsAllRows)
                 ForEach(Array(ranking.rows.prefix(visibleCount).enumerated()), id: \.element.id) { index, row in
                     if index > 0 {
                         Divider()
@@ -115,10 +120,59 @@ struct SpendModelRankingRows: View {
     }
 }
 
+extension SpendModelRankingRows {
+    /// One swatch per data hue on screen, in row order; providers sharing the ink swatch are named together.
+    nonisolated static func legendItems(
+        _ models: [SpendDashboardModel.ModelRow],
+        dark: Bool) -> [SpendModelColorLegend.Item]
+    {
+        var items: [SpendModelColorLegend.Item] = []
+        for model in models {
+            let color = ModelDataColor.provider(model.provider, dark: dark)
+            if let index = items.firstIndex(where: { $0.color == color }) {
+                if !items[index].names.contains(model.providerName) {
+                    items[index].names.append(model.providerName)
+                }
+            } else {
+                items.append(SpendModelColorLegend.Item(color: color, names: [model.providerName]))
+            }
+        }
+        return items
+    }
+}
+
+/// Swatch key for the share bars. Names are provider names, so the key adds no new copy.
+struct SpendModelColorLegend: View {
+    struct Item: Equatable {
+        let color: ProviderColor
+        var names: [String]
+    }
+
+    let items: [Item]
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(Array(self.items.enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 4) {
+                    Capsule()
+                        .fill(Color(red: item.color.red, green: item.color.green, blue: item.color.blue))
+                        .frame(width: 10, height: 4)
+                    Text(item.names.joined(separator: " · "))
+                        .lineLimit(1)
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct SpendModelRankingRow: View {
     let row: SpendModelRanking.Row
     let basis: SpendModelRanking.Basis?
     let currencyCode: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -143,13 +197,18 @@ private struct SpendModelRankingRow: View {
                         .frame(minWidth: 76, alignment: .trailing)
                 }
                 if let share = self.row.share {
-                    SpendShareBar(share: share, color: Color.primary.opacity(0.8))
+                    SpendShareBar(share: share, color: self.barColor)
                 }
             }
         }
         .monospacedDigit()
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
+    }
+
+    private var barColor: Color {
+        let color = ModelDataColor.provider(self.row.model.provider, dark: self.colorScheme == .dark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     private var valueText: String {
@@ -172,7 +231,7 @@ private struct SpendModelRankingRow: View {
 
 /// The provider's real mark on a neutral plate washed with its brand tint. The tint identifies; the
 /// glyph keeps its own contrast (curated full-colour mark, or the template mark in the label colour),
-/// and the share bar stays neutral so colour never encodes the amount.
+/// and the share bar's hue names the provider while its length carries the amount.
 private struct SpendProviderMarkChip: View {
     let provider: UsageProvider
     @Environment(\.colorScheme) private var colorScheme

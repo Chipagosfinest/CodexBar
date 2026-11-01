@@ -461,9 +461,14 @@ struct HeroBlock: View {
 
 // MARK: - Top models
 
-/// A provider's leading models: name, share of the provider's usage, and an ink bar for that share.
+/// A provider's leading models: name, share of the provider's usage, and a bar for that share in the
+/// provider's data hue. The header mark already names the provider, so the tile needs no legend.
 struct WidgetTopModels: View {
+    let provider: ProviderInstanceID
     let models: [WidgetSnapshot.ModelShare]
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetRenderingModeOverride) private var renderingModeOverride
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -483,10 +488,19 @@ struct WidgetTopModels: View {
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                     }
-                    QuotaBar(percent: model.share * 100, color: WidgetInk.data, height: 4)
+                    QuotaBar(percent: model.share * 100, color: self.barColor, height: 4)
                 }
             }
         }
+    }
+
+    /// Tinted and clear appearances mask colour to luminance, where a hue only adds noise.
+    private var barColor: Color {
+        guard (self.renderingModeOverride ?? self.renderingMode) == .fullColor else { return WidgetInk.data }
+        let dark = self.colorScheme == .dark
+        let color = self.provider.firstPartyProvider.map { ModelDataColor.provider($0, dark: dark) }
+            ?? ModelDataColor.ink(dark: dark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     static func shareText(_ share: Double) -> String {

@@ -178,8 +178,11 @@ struct ShareStatsCardView: View {
         let models = Array(self.payload.topModels.prefix(4))
         let shares = ShareStatsModelShares.make(self.payload)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
                 self.label(L("TOP MODELS"))
+                if shares != nil {
+                    ShareStatsLegend(items: self.legendItems(models), theme: self.theme)
+                }
                 Spacer()
                 self.label(self.payload.modelRankingDetail)
             }
@@ -205,6 +208,23 @@ struct ShareStatsCardView: View {
                 }
             }
         }
+    }
+
+    /// One swatch per provider whose bars are on the card, in row order. Providers without their own
+    /// hue share the ink swatch, so they are named together rather than repeating the same colour.
+    private func legendItems(_ models: [ShareStatsModelPayload]) -> [ShareStatsLegend.Item] {
+        var items: [ShareStatsLegend.Item] = []
+        for model in models {
+            let color = self.theme.dataColor(for: model.provider)
+            if let index = items.firstIndex(where: { $0.color == color }) {
+                if !items[index].names.contains(model.providerName) {
+                    items[index].names.append(model.providerName)
+                }
+            } else {
+                items.append(ShareStatsLegend.Item(color: color, names: [model.providerName]))
+            }
+        }
+        return items
     }
 
     private var footer: some View {
@@ -280,8 +300,10 @@ struct ShareStatsTheme {
     /// Brand wash behind a mark. Lower on graphite, where a saturated hue at the same opacity turns
     /// muddy (an orange wash reads brown).
     let washOpacity: Double
+    let isDark: Bool
 
     init(colorScheme: ColorScheme) {
+        self.isDark = colorScheme == .dark
         if colorScheme == .dark {
             self.surface = Self.gray(0x17)
             self.plate = Self.gray(0x23)
@@ -297,6 +319,12 @@ struct ShareStatsTheme {
             self.muted = Color(red: 0x6E / 255, green: 0x6E / 255, blue: 0x6B / 255)
             self.washOpacity = 0.16
         }
+    }
+
+    /// Share bars take the serving provider's data hue (three hues, the rest in ink).
+    func dataColor(for provider: UsageProvider) -> Color {
+        let color = ModelDataColor.provider(provider, dark: self.isDark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     private static func gray(_ value: Int) -> Color {
@@ -397,7 +425,10 @@ private struct ShareStatsModelRow: View {
                 }
                 if let share {
                     HStack(spacing: 10) {
-                        ShareStatsShareBar(share: share, theme: self.theme)
+                        ShareStatsShareBar(
+                            share: share,
+                            color: self.theme.dataColor(for: self.model.provider),
+                            theme: self.theme)
                         if let tokens = self.model.totalTokens {
                             Text(ShareStatsFormatting.compactCount(tokens))
                                 .font(.system(size: self.labelSize, weight: .medium))
@@ -428,9 +459,10 @@ private struct ShareStatsModelRow: View {
     }
 }
 
-/// Share of the whole in ink. Provider colour stays in the mark beside it.
+/// Share of the whole in the serving provider's data hue; the mark beside it still names the provider.
 private struct ShareStatsShareBar: View {
     let share: Double
+    let color: Color
     let theme: ShareStatsTheme
 
     var body: some View {
@@ -438,11 +470,37 @@ private struct ShareStatsShareBar: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(self.theme.keyline)
                 Capsule()
-                    .fill(self.theme.ink.opacity(0.85))
+                    .fill(self.color)
                     .frame(width: max(proxy.size.width * min(max(self.share, 0), 1), 4))
             }
         }
         .frame(height: 5)
+    }
+}
+
+/// Swatch key for the share bars. Names are provider names, so the key adds no new copy.
+private struct ShareStatsLegend: View {
+    struct Item: Equatable {
+        let color: Color
+        var names: [String]
+    }
+
+    let items: [Item]
+    let theme: ShareStatsTheme
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(Array(self.items.enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 6) {
+                    Capsule().fill(item.color).frame(width: 14, height: 5)
+                    Text(item.names.joined(separator: " · "))
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(self.theme.muted)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

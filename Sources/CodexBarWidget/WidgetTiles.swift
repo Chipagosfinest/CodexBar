@@ -152,7 +152,7 @@ struct UsageTile<Header: View>: View {
                     }
                     self.metrics(metrics)
                     if !topModels.isEmpty {
-                        WidgetTopModels(models: topModels)
+                        WidgetTopModels(provider: self.entry.provider, models: topModels)
                         Spacer(minLength: 0)
                     } else if hasChart {
                         UsageHistoryChart(
