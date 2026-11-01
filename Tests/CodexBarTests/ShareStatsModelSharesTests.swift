@@ -1,3 +1,4 @@
+import AppKit
 import CodexBarCore
 import Foundation
 import Testing
@@ -6,7 +7,10 @@ import Testing
 struct ShareStatsModelSharesTests {
     private static func payload(
         tokens: [Int?],
-        hasPartialModels: Bool = false) -> ShareStatsPayload
+        hasPartialModels: Bool = false,
+        currencies: [ShareStatsCurrencyPayload] = [
+            ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: 10, coveredDayCount: 30),
+        ]) -> ShareStatsPayload
     {
         ShareStatsPayload(
             days: 30,
@@ -28,7 +32,7 @@ struct ShareStatsModelSharesTests {
                     totalTokens: tokens,
                     estimatedCost: nil)
             },
-            currencies: [ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: 10, coveredDayCount: 30)],
+            currencies: currencies,
             totalTokens: 100,
             hasPartialModels: hasPartialModels)
     }
@@ -73,5 +77,43 @@ struct ShareStatsModelSharesTests {
             #expect(ShareStatsModelShares.text(0.47) == "47%")
             #expect(ShareStatsModelShares.text(0.004) == "0.4%")
         }
+    }
+
+    @Test
+    func `spend leads only when it is one complete figure`() {
+        let usd = ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: 10, coveredDayCount: 30)
+        #expect(ShareStatsCardView.hero(for: Self.payload(tokens: [1])) == .spend(usd))
+
+        let partial = ShareStatsCurrencyPayload(
+            currencyCode: "USD",
+            estimatedCost: 10,
+            coveredDayCount: 30,
+            isPartial: true)
+        let shortCoverage = ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: 10, coveredDayCount: 12)
+        let gbp = ShareStatsCurrencyPayload(currencyCode: "GBP", estimatedCost: 4, coveredDayCount: 30)
+        let unavailable = ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: nil, coveredDayCount: 30)
+        for currencies in [[partial], [shortCoverage], [usd, gbp], [unavailable], []] {
+            #expect(ShareStatsCardView.hero(for: Self.payload(tokens: [1], currencies: currencies)) == .tokens)
+        }
+    }
+
+    @Test @MainActor
+    func `exported card follows the requested appearance on neutral surfaces`() throws {
+        let payload = Self.payload(tokens: [60, 40])
+        let light = try #require(ShareStatsRenderer.pngData(for: payload, appearance: NSAppearance(named: .aqua)))
+        let dark = try #require(ShareStatsRenderer.pngData(for: payload, appearance: NSAppearance(named: .darkAqua)))
+
+        func corner(_ data: Data) throws -> (Double, Double, Double) {
+            let bitmap = try #require(NSBitmapImageRep(data: data))
+            let color = try #require(bitmap.colorAt(x: 4, y: 4)?.usingColorSpace(.sRGB))
+            return (color.redComponent, color.greenComponent, color.blueComponent)
+        }
+        let lightCorner = try corner(light)
+        let darkCorner = try corner(dark)
+
+        #expect(lightCorner.0 > 0.95 && lightCorner.1 > 0.95 && lightCorner.2 > 0.95)
+        #expect(darkCorner.0 < 0.15)
+        // Neutral graphite: no warm cast (the rejected card's black had red > green > blue).
+        #expect(abs(darkCorner.0 - darkCorner.2) < 0.01)
     }
 }
