@@ -79,7 +79,7 @@ struct ShareStatsModelSharesTests {
         }
     }
 
-    @Test
+    @Test @MainActor
     func `spend leads only when it is one complete figure`() {
         let usd = ShareStatsCurrencyPayload(currencyCode: "USD", estimatedCost: 10, coveredDayCount: 30)
         #expect(ShareStatsCardView.hero(for: Self.payload(tokens: [1])) == .spend(usd))
