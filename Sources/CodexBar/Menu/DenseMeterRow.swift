@@ -6,8 +6,22 @@ extension UsageMenuCardView.Model.Metric {
     static let nearLimitRemainingPercent: Double = 10
 
     var isNearLimit: Bool {
-        let remaining = self.percentStyle == .left ? self.percent : 100 - self.percent
-        return remaining <= Self.nearLimitRemainingPercent
+        self.remainingPercent <= Self.nearLimitRemainingPercent
+    }
+
+    /// A forecast this close changes what to do right now. A limit that runs out in days does not.
+    static let imminentExhaustionSeconds: TimeInterval = 3600
+
+    var remainingPercent: Double {
+        self.percentStyle == .left ? self.percent : 100 - self.percent
+    }
+
+    var isExhaustionImminent: Bool {
+        self.exhaustionETASeconds.map { $0 <= Self.imminentExhaustionSeconds } ?? false
+    }
+
+    var isUrgent: Bool {
+        self.isNearLimit || self.isExhaustionImminent
     }
 
     /// The only note that keeps a visible line: an unfavorable pace forecast, or provider text that is not a forecast.
@@ -94,7 +108,7 @@ struct DenseMeterRow: View {
     }
 
     /// "Resets in 2h 18m" reads as "2h 18m" next to a meter; the localized template supplies what to strip.
-    static func shortReset(_ text: String) -> String {
+    nonisolated static func shortReset(_ text: String) -> String {
         for template in [L("Resets in %@"), L("Resets %@")] {
             let parts = template.components(separatedBy: "%@")
             guard parts.count == 2,
