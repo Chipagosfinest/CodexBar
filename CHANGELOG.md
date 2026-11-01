@@ -2,6 +2,10 @@
 
 ## 0.83.1 — Unreleased
 
+### Changed
+
+- Dropdown: hovering a row in the compact Overview opens the provider's full card in a flyout beside the menu, with its chart one level further in. A click still opens the provider's tab, and the parent menu does not move.
+
 ## 0.83.0 — 2026-10-31
 
 ### Highlights
