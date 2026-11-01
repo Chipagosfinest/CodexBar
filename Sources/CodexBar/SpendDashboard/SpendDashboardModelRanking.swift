@@ -8,6 +8,8 @@ import SwiftUI
 /// unpriced model would make a cost share claim more than it knows, so the ranking falls back to
 /// tracked tokens and says so in its column header. When neither metric covers every model, the
 /// rows keep the group's order and their own values, without shares, rather than hiding history.
+/// When some of the group's usage has no model attribution, the named models are only part of the
+/// whole, so rows keep their order and values but carry no shares, and the view marks them partial.
 struct SpendModelRanking: Equatable {
     enum Basis: Equatable {
         case cost
@@ -27,12 +29,22 @@ struct SpendModelRanking: Equatable {
     /// `nil` when no metric covers every model; rows are then listed without shares.
     let basis: Basis?
     let rows: [Row]
+    var isPartial = false
 
     static let collapsedRowCount = 5
 
     /// Short lists show every row; a "Show all" control that reveals one more row is noise.
     static func visibleRowCount(total: Int, showsAll: Bool) -> Int {
         showsAll || total <= self.collapsedRowCount + 1 ? total : self.collapsedRowCount
+    }
+
+    static func make(_ group: SpendDashboardModel.CurrencyGroup) -> SpendModelRanking? {
+        guard let ranking = self.make(group.models) else { return nil }
+        guard group.modelHistoryCompleteness == .incomplete else { return ranking }
+        return SpendModelRanking(
+            basis: ranking.basis,
+            rows: ranking.rows.map { Row(model: $0.model, value: $0.value, share: nil) },
+            isPartial: true)
     }
 
     static func make(_ models: [SpendDashboardModel.ModelRow]) -> SpendModelRanking? {
@@ -80,15 +92,20 @@ struct SpendModelRankingRows: View {
     @State private var showsAllRows = false
 
     var body: some View {
-        if let ranking = SpendModelRanking.make(self.group.models) {
+        if let ranking = SpendModelRanking.make(self.group) {
             VStack(alignment: .leading, spacing: 0) {
-                if let basis = ranking.basis {
+                if ranking.basis != nil || ranking.isPartial {
                     HStack {
+                        if ranking.isPartial {
+                            Label(L("Partial model breakdown"), systemImage: "exclamationmark.triangle")
+                        }
                         Spacer()
-                        Text(basis == .cost ? L("Estimated spend") : L("Tracked tokens"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if let basis = ranking.basis {
+                            Text(basis == .cost ? L("Estimated spend") : L("Tracked tokens"))
+                        }
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .padding(.bottom, 2)
                 }
                 let visibleCount = SpendModelRanking.visibleRowCount(
