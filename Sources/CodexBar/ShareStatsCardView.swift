@@ -9,6 +9,15 @@ struct ShareStatsCardView: View {
         providerCount > 5 ? 4 : min(providerCount, 5)
     }
 
+    /// "Cursor Pro" already names its provider; "Max" needs "Claude" in front of it.
+    static func rollCallName(_ provider: ShareStatsProviderPayload) -> String {
+        guard let plan = provider.subscriptionName else { return provider.providerName }
+        if plan.localizedCaseInsensitiveContains(provider.providerName) {
+            return plan
+        }
+        return "\(provider.providerName) \(plan)"
+    }
+
     static func providerPaletteIndex(
         for model: ShareStatsModelPayload,
         providers: [ShareStatsProviderPayload]) -> Int?
@@ -21,22 +30,29 @@ struct ShareStatsCardView: View {
     private let secondary = Color(red: 0.70, green: 0.66, blue: 0.62)
     private let accent = Color(red: 0.93, green: 0.56, blue: 0.36)
 
+    /// One hero, one ranked list. Four type sizes: hero, value, body, label.
+    private enum Scale {
+        static let hero: CGFloat = 132
+        static let value: CGFloat = 28
+        static let body: CGFloat = 20
+        static let label: CGFloat = 15
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             self.header
-            self.hero
-                .padding(.top, 16)
-            Rectangle()
-                .fill(self.secondary.opacity(0.22))
-                .frame(height: 1)
-                .padding(.vertical, 17)
-            self.rankings
-                .frame(height: 286, alignment: .top)
-            Spacer(minLength: 10)
+            HStack(alignment: .top, spacing: 60) {
+                self.summary
+                    .frame(width: 500, alignment: .topLeading)
+                self.topModels
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .padding(.top, 34)
+            Spacer(minLength: 12)
             self.footer
         }
-        .padding(.horizontal, 52)
-        .padding(.vertical, 34)
+        .padding(.horizontal, 56)
+        .padding(.vertical, 40)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .background(self.background)
         .foregroundStyle(self.primary)
@@ -44,129 +60,127 @@ struct ShareStatsCardView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
-            HStack(spacing: 14) {
-                ShareStatsMark(accent: self.accent)
-                    .frame(width: 34, height: 34)
-                Text("CodexBar")
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
-            }
-            Spacer()
-            Text(L("LOCAL SNAPSHOT"))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .tracking(1.8)
-                .foregroundStyle(self.secondary)
-                .padding(.horizontal, 15)
-                .padding(.vertical, 9)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(self.secondary.opacity(0.45), lineWidth: 1)
-                }
+        HStack(spacing: 14) {
+            ShareStatsMark(accent: self.accent)
+                .frame(width: 30, height: 30)
+            Text("CodexBar")
+                .font(.system(size: Scale.body, weight: .semibold, design: .rounded))
         }
     }
 
-    private var hero: some View {
-        HStack(alignment: .bottom, spacing: 52) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L("TRACKED TOKENS · %@", String(describing: self.periodLabel)))
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    .tracking(1.8)
-                    .foregroundStyle(self.secondary)
-                Text(self.trackedTokensText)
-                    .font(.system(size: 104, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: Summary
 
-            VStack(alignment: .leading, spacing: 9) {
-                Text(L("EST. %@", String(describing: self.spendLabel)))
-                    .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(self.secondary)
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            self.label(L("TRACKED TOKENS · %@", String(describing: self.periodLabel)))
+            Text(self.trackedTokensText)
+                .font(.system(size: Scale.hero, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.top, -6)
+            self.spend
+                .padding(.top, 10)
+            Spacer(minLength: 18)
+            self.providerRollCall
+        }
+        .frame(height: 380, alignment: .topLeading)
+    }
+
+    private var spend: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            self.label(L("EST. %@", String(describing: self.spendLabel)))
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
                 ForEach(self.payload.currencies.prefix(2)) { currency in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(currency.currencyCode) · \(currency.coveredDayCount)/\(self.coverageDenominator)")
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
-                            .foregroundStyle(self.secondary)
-                        Spacer()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(self.spendText(for: currency))
-                            .font(.system(size: 32, weight: .semibold, design: .rounded))
+                            .font(.system(size: Scale.value, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .lineLimit(1)
-                            .minimumScaleFactor(0.72)
-                    }
-                }
-                Text(self.currencySummary)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(self.secondary)
-            }
-            .frame(width: 390, alignment: .leading)
-        }
-        .frame(height: 132, alignment: .bottom)
-    }
-
-    private var currencySummary: String {
-        let hiddenCount = self.payload.currencies.count - min(self.payload.currencies.count, 2)
-        return hiddenCount > 0
-            ? L("+%d more currencies · see subscription rows", hiddenCount)
-            : ShareStatsFormatting.subscriptionSummary(count: self.payload.providers.count)
-            + L(" · native currencies kept separate")
-    }
-
-    private var rankings: some View {
-        HStack(alignment: .top, spacing: 46) {
-            VStack(alignment: .leading, spacing: 6) {
-                self.sectionHeader(L("SUBSCRIPTIONS"), detail: L("%d CONNECTED", self.payload.providers.count))
-                ForEach(
-                    Array(self.payload.providers.prefix(self.providerDisplayLimit).enumerated()),
-                    id: \.offset)
-                { index, provider in
-                    ShareStatsProviderRow(
-                        rank: index + 1,
-                        provider: provider,
-                        days: self.payload.days,
-                        color: ShareStatsPalette.color(at: index))
-                }
-                if self.payload.providers.count > self.providerDisplayLimit {
-                    Text(L(
-                        "+%@ more configured",
-                        String(describing: self.payload.providers.count - self.providerDisplayLimit)))
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
-                        .foregroundStyle(self.secondary)
-                        .padding(.leading, 20)
-                }
-            }
-            .frame(width: 554, alignment: .topLeading)
-
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    self.sectionHeader(L("TOP MODELS"), detail: self.payload.modelRankingDetail)
-                    if self.payload.topModels.isEmpty {
-                        Text(L("No model-level history in this local snapshot"))
-                            .font(.system(size: 18, weight: .medium, design: .rounded))
-                            .foregroundStyle(self.secondary)
-                            .padding(.top, 4)
-                    } else {
-                        ForEach(
-                            Array(self.payload.topModels.prefix(3).enumerated()),
-                            id: \.offset)
-                        { index, model in
-                            ShareStatsModelRow(
-                                rank: self.payload.hasPartialModels ? nil : index + 1,
-                                model: model,
-                                color: self.color(for: model))
+                        if currency.coveredDayCount < self.payload.days, !self.isAllTime {
+                            self.label(L("%d/%dd", currency.coveredDayCount, self.payload.days))
                         }
                     }
                 }
-                Text(L("Only aggregate usage, plan tier, and estimated spend are included."))
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(self.secondary)
-                    .padding(.top, 18)
+                if self.payload.currencies.count > 2 {
+                    self.label("+\(codexBarLocalizedInteger(self.payload.currencies.count - 2))")
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+    }
+
+    private var providerRollCall: some View {
+        let shown = self.payload.providers.prefix(self.providerDisplayLimit).map(Self.rollCallName)
+        let hidden = self.payload.providers.count - shown.count
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(shown.joined(separator: " · "))
+                .font(.system(size: Scale.body, weight: .medium, design: .rounded))
+                .foregroundStyle(self.secondary)
+                .lineLimit(2)
+            if hidden > 0 {
+                self.label(L("+%@ more configured", String(describing: hidden)))
+            }
+        }
+    }
+
+    // MARK: Top models
+
+    private var topModels: some View {
+        let models = Array(self.payload.topModels.prefix(4))
+        let shares = ShareStatsModelShares.make(self.payload)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                self.label(L("TOP MODELS"))
+                Spacer()
+                self.label(self.payload.modelRankingDetail)
+            }
+            if models.isEmpty {
+                Text(L("No model-level history in this local snapshot"))
+                    .font(.system(size: Scale.body, weight: .medium, design: .rounded))
+                    .foregroundStyle(self.secondary)
+                    .padding(.top, 14)
+            } else {
+                if let shares {
+                    ShareStatsMixBar(
+                        segments: zip(models, shares).map { model, share in (share, self.color(for: model)) },
+                        remainder: max(0, 1 - shares.prefix(models.count).reduce(0, +)),
+                        remainderColor: self.secondary.opacity(0.3))
+                        .frame(height: 10)
+                        .padding(.top, 14)
+                        .padding(.bottom, 8)
+                }
+                ForEach(Array(models.enumerated()), id: \.offset) { index, model in
+                    ShareStatsModelRow(
+                        rank: self.payload.hasPartialModels ? nil : index + 1,
+                        model: model,
+                        share: shares?[index],
+                        color: self.color(for: model),
+                        secondary: self.secondary,
+                        bodySize: Scale.body,
+                        valueSize: Scale.value,
+                        labelSize: Scale.label)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Label(L("LOCAL · AGGREGATE ONLY"), systemImage: "lock.shield")
+            Spacer()
+            Text(L("DATA THROUGH %@", String(describing: ShareStatsFormatting.dataThrough(self.payload).uppercased())))
+        }
+        .font(.system(size: Scale.label, weight: .medium, design: .rounded))
+        .tracking(0.7)
+        .foregroundStyle(self.secondary)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: Scale.label, weight: .semibold, design: .rounded))
+            .tracking(1.4)
+            .foregroundStyle(self.secondary)
+            .lineLimit(1)
     }
 
     private var providerDisplayLimit: Int {
@@ -191,10 +205,6 @@ struct ShareStatsCardView: View {
         return self.payload.hasPartialTokens ? "~\(formatted)" : formatted
     }
 
-    private var coverageDenominator: String {
-        self.isAllTime ? L("all") : L("%dd", self.payload.days)
-    }
-
     private func spendText(for currency: ShareStatsCurrencyPayload) -> String {
         guard let cost = currency.estimatedCost else { return L("Unavailable") }
         let formatted = ShareStatsFormatting.currency(cost, code: currency.currencyCode)
@@ -207,140 +217,121 @@ struct ShareStatsCardView: View {
         }
         return ShareStatsPalette.color(at: index)
     }
+}
 
-    private func sectionHeader(_ title: String, detail: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .tracking(1.5)
-            Spacer()
-            Text(detail)
-                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                .tracking(1.0)
-        }
-        .foregroundStyle(self.secondary)
+/// Each model family's share of all ranked families' tokens, in `topModels` order.
+///
+/// The denominator is every family in the payload, not the rows the card has room for. Shares are
+/// withheld when the ranking is partial or a family has no token count: a percentage of an
+/// unknown whole would overstate what the snapshot knows.
+enum ShareStatsModelShares {
+    static func make(_ payload: ShareStatsPayload) -> [Double]? {
+        guard !payload.hasPartialModels, !payload.topModels.isEmpty else { return nil }
+        let tokens = payload.topModels.compactMap(\.totalTokens)
+        guard tokens.count == payload.topModels.count else { return nil }
+        let total = tokens.reduce(0.0) { $0 + Double(max($1, 0)) }
+        guard total > 0, total.isFinite else { return nil }
+        return tokens.map { Double(max($0, 0)) / total }
     }
 
-    private var footer: some View {
-        HStack(spacing: 12) {
-            Label(L("LOCAL · AGGREGATE ONLY"), systemImage: "lock.shield")
-            Spacer()
-            Text(L("DATA THROUGH %@", String(describing: ShareStatsFormatting.dataThrough(self.payload).uppercased())))
+    static func text(_ share: Double) -> String {
+        share.formatted(FloatingPointFormatStyle<Double>.Percent()
+            .precision(.fractionLength(share > 0 && share < 0.01 ? 1 : 0))
+            .locale(codexBarLocalizedResourceLocale()))
+    }
+}
+
+private struct ShareStatsMixBar: View {
+    let segments: [(share: Double, color: Color)]
+    let remainder: Double
+    let remainderColor: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            let parts = self.segments + (self.remainder > 0.001 ? [(self.remainder, self.remainderColor)] : [])
+            let spacing: CGFloat = 3
+            let available = max(0, proxy.size.width - spacing * CGFloat(max(parts.count - 1, 0)))
+            HStack(spacing: spacing) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    Capsule()
+                        .fill(part.color)
+                        .frame(width: max(available * part.share, 4))
+                }
+            }
         }
-        .font(.system(size: 14, weight: .medium, design: .rounded))
-        .tracking(0.7)
-        .foregroundStyle(self.secondary)
     }
 }
 
 private struct ShareStatsModelRow: View {
     let rank: Int?
     let model: ShareStatsModelPayload
+    let share: Double?
     let color: Color
+    let secondary: Color
+    let bodySize: CGFloat
+    let valueSize: CGFloat
+    let labelSize: CGFloat
 
     var body: some View {
-        HStack(spacing: 9) {
-            Capsule()
-                .fill(self.color)
-                .frame(width: 5, height: 34)
+        HStack(alignment: .center, spacing: 12) {
             Text(self.rank.map { String(format: "%02d", $0) } ?? "·")
-                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .font(.system(size: self.labelSize, weight: .semibold, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(Color(red: 0.70, green: 0.66, blue: 0.62))
-                .frame(width: 27, alignment: .leading)
+                .foregroundStyle(self.secondary)
+                .frame(width: 24, alignment: .leading)
+            Circle()
+                .fill(self.color)
+                .frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 1) {
                 Text(self.model.modelName)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .font(.system(size: self.bodySize, weight: .semibold, design: .rounded))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                Text(self.model.providerName)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color(red: 0.70, green: 0.66, blue: 0.62))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 10)
-            Text(self.detail)
-                .font(.system(size: 17, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Color(red: 0.78, green: 0.74, blue: 0.69))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 9)
-        .frame(height: 48)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        }
-    }
-
-    private var detail: String {
-        if let cost = self.model.estimatedCost, cost.isFinite {
-            return "~\(ShareStatsFormatting.currency(cost, code: self.model.currencyCode))"
-        }
-        return self.model.totalTokens.map(ShareStatsFormatting.compactCount) ?? L("used")
-    }
-}
-
-private struct ShareStatsProviderRow: View {
-    let rank: Int
-    let provider: ShareStatsProviderPayload
-    let days: Int
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Capsule()
-                .fill(self.color)
-                .frame(width: 6, height: 30)
-            Text(String(format: "%02d", self.rank))
-                .font(.system(size: 17, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Color(red: 0.70, green: 0.66, blue: 0.62))
-                .frame(width: 27, alignment: .leading)
-            HStack(spacing: 8) {
-                Text(self.provider.providerName)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-                if let subscriptionName = self.provider.subscriptionName {
-                    Text("· \(subscriptionName)")
-                        .font(.system(size: 17, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color(red: 0.70, green: 0.66, blue: 0.62))
+                    .minimumScaleFactor(0.8)
+                // A family named after its provider ("Claude" by Claude) would only repeat itself.
+                if self.model.providerName.localizedCaseInsensitiveCompare(self.model.modelName) != .orderedSame {
+                    Text(self.model.providerName)
+                        .font(.system(size: self.labelSize, weight: .medium, design: .rounded))
+                        .foregroundStyle(self.secondary)
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 12)
-            Text(self.detail)
-                .font(.system(size: 18, weight: .medium, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(Color(red: 0.78, green: 0.74, blue: 0.69))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(self.primaryValue)
+                    .font(.system(
+                        size: self.share == nil ? self.bodySize : self.valueSize,
+                        weight: .semibold,
+                        design: .rounded))
+                    .lineLimit(1)
+                if let secondaryValue {
+                    Text(secondaryValue)
+                        .font(.system(size: self.labelSize, weight: .medium, design: .rounded))
+                        .foregroundStyle(self.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .monospacedDigit()
         }
-        .padding(.horizontal, 9)
-        .frame(height: 44)
-        .background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-        .overlay {
-            RoundedRectangle(cornerRadius: 9)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        }
+        .frame(height: 58)
     }
 
-    private var detail: String {
-        var metrics: [String] = []
-        if let tokens = self.provider.totalTokens {
-            metrics.append(ShareStatsFormatting.compactCount(tokens))
+    /// The share leads when the card knows the whole; otherwise the row's own amount does.
+    private var primaryValue: String {
+        if let share = self.share {
+            return ShareStatsModelShares.text(share)
         }
-        if let cost = self.provider.estimatedCost, cost.isFinite {
-            metrics.append("~\(ShareStatsFormatting.currency(cost, code: self.provider.currencyCode))")
-            if self.provider.coveredDayCount < self.days {
-                metrics.append(L("%d/%dd", self.provider.coveredDayCount, self.days))
-            }
-        } else {
-            metrics.append(L("Spend unavailable"))
+        return self.amount ?? L("used")
+    }
+
+    private var secondaryValue: String? {
+        self.share == nil ? nil : self.model.totalTokens.map(ShareStatsFormatting.compactCount)
+    }
+
+    private var amount: String? {
+        if let cost = self.model.estimatedCost, cost.isFinite {
+            return "~\(ShareStatsFormatting.currency(cost, code: self.model.currencyCode))"
         }
-        return metrics.isEmpty ? L("connected") : metrics.joined(separator: " · ")
+        return self.model.totalTokens.map(ShareStatsFormatting.compactCount)
     }
 }
 
