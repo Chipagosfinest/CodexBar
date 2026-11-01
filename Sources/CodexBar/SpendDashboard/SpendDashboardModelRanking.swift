@@ -6,7 +6,9 @@ import SwiftUI
 /// Shares always divide by every model in the group, never by the visible rows, so collapsing the
 /// list cannot inflate a percentage. Spend is the basis only when every model is priced: one
 /// unpriced model would make a cost share claim more than it knows, so the ranking falls back to
-/// tracked tokens and says so in its column header. When neither metric covers every model, the
+/// tracked tokens and says so in its column header. Tokens only compare within one provider, whose
+/// models share a tokenizer family; a mixed-provider group without full pricing gets no shares. When
+/// neither metric covers every model, the
 /// rows keep the group's order and their own values, without shares, rather than hiding history.
 /// When some of the group's usage has no model attribution, the named models are only part of the
 /// whole, so rows keep their order and values but carry no shares, and the view marks them partial.
@@ -53,7 +55,9 @@ struct SpendModelRanking: Equatable {
         if costs.count == models.count, let ranking = Self.rank(models, basis: .cost, value: { $0.totalCost }) {
             return ranking
         }
-        if let ranking = Self.rank(models, basis: .tokens, value: { $0.totalTokens.map(Double.init) }) {
+        if Set(models.map(\.provider)).count == 1,
+           let ranking = Self.rank(models, basis: .tokens, value: { $0.totalTokens.map(Double.init) })
+        {
             return ranking
         }
         return SpendModelRanking(basis: nil, rows: models.map { Row(model: $0, value: 0, share: nil) })
@@ -139,7 +143,7 @@ private struct SpendModelRankingRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            SpendProviderMarkChip(provider: self.row.model.provider)
+            ProviderMarkChip(provider: self.row.model.provider)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(self.row.model.modelName)
@@ -184,30 +188,6 @@ private struct SpendModelRankingRow: View {
                 incompleteRequestCount: self.row.model.incompleteRequestCount)
         }
         return self.basis == nil ? text : spendDashboardLowerBoundText(text, isLowerBound: isLowerBound)
-    }
-}
-
-/// The provider's real mark on a neutral plate washed with its brand tint. The tint identifies; the
-/// glyph keeps its own contrast (curated full-colour mark, or the template mark in the label colour),
-/// and the share bar stays neutral so colour never encodes the amount.
-private struct SpendProviderMarkChip: View {
-    let provider: UsageProvider
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let tint = ProviderAccentPalette.color(for: self.provider)
-        ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(.quaternary)
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color(red: tint.red, green: tint.green, blue: tint.blue)
-                    .opacity(self.colorScheme == .dark ? 0.10 : 0.16))
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
-            SpendProviderIcon(provider: self.provider, style: .brand, size: 15)
-        }
-        .frame(width: 24, height: 24)
-        .accessibilityHidden(true)
     }
 }
 

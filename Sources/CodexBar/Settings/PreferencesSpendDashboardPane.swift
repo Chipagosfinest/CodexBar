@@ -899,6 +899,7 @@ private struct SpendProjectRows: View {
     }
 }
 
+/// Shared by the Projects/Chats rows here and the Models lens in `SpendDashboardModelRanking.swift`.
 struct SpendPanelExpandButton: View {
     let rowCount: Int
     let collapsedRowCount: Int

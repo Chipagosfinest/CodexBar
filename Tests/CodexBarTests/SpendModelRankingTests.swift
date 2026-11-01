@@ -53,6 +53,18 @@ struct SpendModelRankingTests {
     }
 
     @Test
+    func `token shares never compare different providers' tokenizers`() throws {
+        let ranking = try #require(SpendModelRanking.make([
+            Self.row("claude-unpriced", cost: nil, tokens: 100),
+            Self.row("gpt-codex", provider: .codex, cost: 50, tokens: 900),
+        ]))
+
+        #expect(ranking.basis == nil)
+        #expect(ranking.rows.map(\.model.modelName) == ["claude-unpriced", "gpt-codex"])
+        #expect(ranking.rows.allSatisfy { $0.share == nil })
+    }
+
+    @Test
     func `rows without a comparable value stay listed without shares`() throws {
         #expect(SpendModelRanking.make([]) == nil)
 

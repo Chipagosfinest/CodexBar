@@ -2,6 +2,10 @@
 
 ## 0.83.1 — Unreleased
 
+### Added
+
+- Usage & Spend: add a Models lens that ranks models across providers by estimated spend, falling back to token shares only within one provider and withholding shares when model history is partial (#4889).
+
 ## 0.83.0 — 2026-10-31
 
 ### Highlights
