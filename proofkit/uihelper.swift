@@ -37,7 +37,32 @@ func pixels(_ path: String) -> [String: Int] {
     } }
     return ["purple": purple, "total": total, "w": rep.pixelsWide, "h": rep.pixelsHigh]
 }
+/// The app's status item through its own accessibility tree (window lists may not expose it on macOS 26).
+func statusItems(_ pid: pid_t) -> [[String: Any]] {
+    let app = AXUIElementCreateApplication(pid)
+    var bar: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(app, kAXExtrasMenuBarAttribute as CFString, &bar) == .success, let bar else { return [] }
+    var kids: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(bar as! AXUIElement, kAXChildrenAttribute as CFString, &kids) == .success,
+          let items = kids as? [AXUIElement] else { return [] }
+    return items.map { el in
+        var p = CGPoint.zero, z = CGSize.zero
+        var pv: CFTypeRef?, sv: CFTypeRef?
+        AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &pv)
+        AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &sv)
+        if let pv { AXValueGetValue(pv as! AXValue, .cgPoint, &p) }
+        if let sv { AXValueGetValue(sv as! AXValue, .cgSize, &z) }
+        return ["x": p.x, "y": p.y, "w": z.width, "h": z.height]
+    }
+}
+func allWindows() -> [String] {
+    let raw = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    return raw.map { "\($0[kCGWindowOwnerName as String] ?? "?") layer=\($0[kCGWindowLayer as String] ?? "?") bounds=\($0[kCGWindowBounds as String] ?? "?") onscreen=\($0[kCGWindowIsOnscreen as String] ?? "?")" }
+        .filter { $0.contains("CodexBar") || $0.contains("layer=25") }
+}
 switch args[1] {
+case "items": print(String(data: try! JSONSerialization.data(withJSONObject: statusItems(pid_t(args[2])!)), encoding: .utf8)!)
+case "all": print(allWindows().joined(separator: "\n"))
 case "trusted": print(AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(), CGPreflightPostEventAccess())
 case "windows": print(String(data: try! JSONSerialization.data(withJSONObject: windows()), encoding: .utf8)!)
 case "click": click(Double(args[2])!, Double(args[3])!)

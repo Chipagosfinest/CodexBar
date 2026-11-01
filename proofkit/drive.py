@@ -87,7 +87,7 @@ def menu_window():
     return max(candidates, key=lambda w: w['h']) if candidates else None
 
 def status_window():
-    candidates = [w for w in json.loads(ui('windows') or '[]') if w['y'] < 40 and w['h'] <= 40 and w['w'] < 200]
+    candidates = [w for w in json.loads(ui('items', process.pid) or '[]') if w['w'] > 0]
     return candidates[0] if candidates else None
 
 summary = []
@@ -106,9 +106,7 @@ def capture(name, note):
     summary.append(row); say(json.dumps(row))
 
 say('trusted(ax,screen,post)=' + ui('trusted'))
-recording = subprocess.Popen(['screencapture', '-v', '-V', '75', '-x', str(out / f'screen-{label}.mov')],
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-time.sleep(2)
+recording = None
 log = open(out / 'app-stdout.log', 'w')
 process = subprocess.Popen([str(app / 'Contents/MacOS/CodexBar'), '-iCloudSyncEnabled', 'NO', '-debugDisableKeychainAccess', 'YES',
                             '-SUEnableAutomaticChecks', 'NO', '-SUAutomaticallyUpdate', 'NO', '-refreshFrequency', 'manual'],
@@ -116,10 +114,15 @@ process = subprocess.Popen([str(app / 'Contents/MacOS/CodexBar'), '-iCloudSyncEn
 try:
     ok = wait(lambda: state['ok'] >= 2, 'launch refresh to reach the fixture')
     say(f'launch refresh reached fixture={ok} windows={ui("windows")}')
-    wait(status_window, 'status item window')
+    wait(status_window, 'status item', 30)
+    (out / 'window-inventory.txt').write_text(ui('all') + '\n')
     time.sleep(3)
     item = status_window()
-    assert item, 'no status item window'
+    assert item, 'no status item'
+    # A timed recording finishes and saves by itself; terminating screencapture -v loses the file.
+    recording = subprocess.Popen(['screencapture', '-v', '-V', '40', '-x', str(out / f'screen-{label}.mov')],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    time.sleep(2)
     say(f'clicking status item at {item}')
     ui('click', item['x'] + item['w'] / 2, item['y'] + item['h'] / 2)
     assert wait(menu_window, 'menu window', 10), 'menu did not open from a real click'
@@ -140,15 +143,14 @@ try:
     refresh('recovered', '4-recovered', 'fixture recovered with new values')
     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     assert process.poll() is None, 'app exited during the run'
-    ui('esc')
-    time.sleep(1)
 finally:
+    if recording:
+        try: say(f'recording exit={recording.wait(timeout=70)}')
+        except subprocess.TimeoutExpired: recording.kill(); say('recording killed')
+    ui('esc')
     process.terminate()
     try: process.wait(timeout=5)
     except subprocess.TimeoutExpired: process.kill()
-    recording.terminate()
-    try: recording.wait(timeout=15)
-    except subprocess.TimeoutExpired: recording.kill()
     log.close()
     with open(out / 'app-unified.log', 'w') as handle:
         subprocess.run(['log', 'show', '--last', '6m', '--info', '--debug', '--style', 'compact',

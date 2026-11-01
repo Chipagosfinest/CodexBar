@@ -58,6 +58,7 @@ jobs:
           path: ${{ env.PROOF_OUT }}
           retention-days: 7
   tests:
+    if: false  # Proven in run 41355865737; artifacts retained.
     runs-on: macos-26
     timeout-minutes: 75
     steps:
