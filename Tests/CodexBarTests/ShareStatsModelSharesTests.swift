@@ -116,4 +116,28 @@ struct ShareStatsModelSharesTests {
         // Neutral graphite: no warm cast (the rejected card's black had red > green > blue).
         #expect(abs(darkCorner.0 - darkCorner.2) < 0.01)
     }
+
+    @Test
+    func `a zero share draws no sliver while tiny shares stay visible`() {
+        #expect(ShareStatsShareBar.fillWidth(share: 0, trackWidth: 400) == 0)
+        #expect(ShareStatsShareBar.fillWidth(share: 0.001, trackWidth: 400) == 4)
+        #expect(ShareStatsShareBar.fillWidth(share: 0.5, trackWidth: 400) == 200)
+        #expect(ShareStatsShareBar.fillWidth(share: 2, trackWidth: 400) == 400)
+    }
+
+    @Test
+    func `rank numbers follow the card locale's digits`() {
+        CodexBarLocalizationOverride.$appLanguage.withValue("en") {
+            #expect(ShareStatsModelRow.rankText(1) == "01")
+            #expect(ShareStatsModelRow.rankText(12) == "12")
+        }
+        CodexBarLocalizationOverride.$appLanguage.withValue("ar") {
+            #expect(ShareStatsModelRow.rankText(1) == "٠١")
+        }
+    }
+
+    @Test
+    func `provider mark wash is lighter on dark plates`() {
+        #expect(ProviderMarkChip.washOpacity(for: .dark) < ProviderMarkChip.washOpacity(for: .light))
+    }
 }

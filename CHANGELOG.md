@@ -2,6 +2,10 @@
 
 ## 0.83.1 — Unreleased
 
+### Changed
+
+- Share card: lead with one hero figure, rank model families beside their provider marks on neutral surfaces, and export in the app's current light or dark appearance (#4888).
+
 ## 0.83.0 — 2026-10-31
 
 ### Highlights

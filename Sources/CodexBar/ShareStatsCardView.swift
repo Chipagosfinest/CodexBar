@@ -20,13 +20,6 @@ struct ShareStatsCardView: View {
         return "\(provider.providerName) \(plan)"
     }
 
-    static func providerPaletteIndex(
-        for model: ShareStatsModelPayload,
-        providers: [ShareStatsProviderPayload]) -> Int?
-    {
-        providers.firstIndex { $0.provider == model.provider }
-    }
-
     enum Hero: Equatable {
         case spend(ShareStatsCurrencyPayload)
         case tokens
@@ -156,7 +149,7 @@ struct ShareStatsCardView: View {
         HStack(spacing: 18) {
             ForEach(Array(providers.enumerated()), id: \.offset) { _, provider in
                 HStack(spacing: 10) {
-                    ShareStatsProviderChip(provider: provider.provider, theme: self.theme, size: 36)
+                    self.theme.chip(for: provider.provider, size: 36)
                     if showsNames {
                         Text(Self.rollCallName(provider))
                             .font(.system(size: Scale.label + 2, weight: .medium))
@@ -269,7 +262,7 @@ struct ShareStatsCardView: View {
     }
 }
 
-/// Neutral share-card tokens (VISUAL.md §1): paper white or neutral graphite, never a warm black.
+/// Neutral share-card tokens: paper white or neutral graphite, never a warm black.
 /// Colour on the card comes only from provider marks.
 struct ShareStatsTheme {
     let surface: Color
@@ -277,9 +270,6 @@ struct ShareStatsTheme {
     let keyline: Color
     let ink: Color
     let muted: Color
-    /// Brand wash behind a mark. Lower on graphite, where a saturated hue at the same opacity turns
-    /// muddy (an orange wash reads brown).
-    let washOpacity: Double
 
     init(colorScheme: ColorScheme) {
         if colorScheme == .dark {
@@ -288,15 +278,24 @@ struct ShareStatsTheme {
             self.keyline = Self.gray(0x30)
             self.ink = Self.gray(0xED)
             self.muted = Self.gray(0xA6)
-            self.washOpacity = 0.10
         } else {
             self.surface = Self.gray(0xFF)
             self.plate = Color(red: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF2 / 255)
             self.keyline = Color(red: 0xE9 / 255, green: 0xE9 / 255, blue: 0xE6 / 255)
             self.ink = Self.gray(0x11)
             self.muted = Color(red: 0x6E / 255, green: 0x6E / 255, blue: 0x6B / 255)
-            self.washOpacity = 0.16
         }
+    }
+
+    /// The shared provider mark in this card's fixed tokens, so the export never depends on system colours.
+    func chip(for provider: UsageProvider, size: CGFloat) -> ProviderMarkChip {
+        ProviderMarkChip(
+            provider: provider,
+            size: size,
+            plate: self.plate,
+            keyline: self.keyline,
+            keylineWidth: 1,
+            ink: self.ink)
     }
 
     private static func gray(_ value: Int) -> Color {
@@ -326,38 +325,7 @@ enum ShareStatsModelShares {
     }
 }
 
-/// The provider's real mark on a neutral plate washed with its own brand tint. The tint only
-/// identifies; the glyph is the curated full-colour mark or the template mark in ink, so a pale
-/// or mid-tone tint never decides the logo's contrast.
-private struct ShareStatsProviderChip: View {
-    let provider: UsageProvider
-    let theme: ShareStatsTheme
-    let size: CGFloat
-
-    var body: some View {
-        let tint = ProviderAccentPalette.color(for: self.provider)
-        ZStack {
-            RoundedRectangle(cornerRadius: self.size * 0.28, style: .continuous)
-                .fill(self.theme.plate)
-            RoundedRectangle(cornerRadius: self.size * 0.28, style: .continuous)
-                .fill(Color(red: tint.red, green: tint.green, blue: tint.blue).opacity(self.theme.washOpacity))
-            RoundedRectangle(cornerRadius: self.size * 0.28, style: .continuous)
-                .strokeBorder(self.theme.keyline, lineWidth: 1)
-            if let image = ProviderBrandIcon.image(for: self.provider, style: .brand) {
-                Image(nsImage: image)
-                    .resizable()
-                    .renderingMode(image.isTemplate ? .template : .original)
-                    .scaledToFit()
-                    .foregroundStyle(self.theme.ink)
-                    .padding(self.size * 0.2)
-            }
-        }
-        .frame(width: self.size, height: self.size)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct ShareStatsModelRow: View {
+struct ShareStatsModelRow: View {
     let rank: Int?
     let model: ShareStatsModelPayload
     let share: Double?
@@ -368,12 +336,12 @@ private struct ShareStatsModelRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            Text(self.rank.map { String(format: "%02d", $0) } ?? "·")
+            Text(self.rank.map(ShareStatsModelRow.rankText) ?? "·")
                 .font(.system(size: self.labelSize, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(self.theme.muted)
                 .frame(width: 22, alignment: .leading)
-            ShareStatsProviderChip(provider: self.model.provider, theme: self.theme, size: 40)
+            self.theme.chip(for: self.model.provider, size: 40)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(self.model.modelName)
@@ -412,6 +380,14 @@ private struct ShareStatsModelRow: View {
         .padding(.vertical, 9)
     }
 
+    /// Two-digit rank ("01") in the card's locale digits.
+    nonisolated static func rankText(_ rank: Int) -> String {
+        rank.formatted(IntegerFormatStyle<Int>()
+            .precision(.integerLength(2))
+            .grouping(.never)
+            .locale(codexBarLocalizedResourceLocale()))
+    }
+
     /// The share leads when the card knows the whole; otherwise the row's own amount does.
     private var primaryValue: String {
         if let share = self.share {
@@ -429,7 +405,7 @@ private struct ShareStatsModelRow: View {
 }
 
 /// Share of the whole in ink. Provider colour stays in the mark beside it.
-private struct ShareStatsShareBar: View {
+struct ShareStatsShareBar: View {
     let share: Double
     let theme: ShareStatsTheme
 
@@ -439,10 +415,16 @@ private struct ShareStatsShareBar: View {
                 Capsule().fill(self.theme.keyline)
                 Capsule()
                     .fill(self.theme.ink.opacity(0.85))
-                    .frame(width: max(proxy.size.width * min(max(self.share, 0), 1), 4))
+                    .frame(width: Self.fillWidth(share: self.share, trackWidth: proxy.size.width))
             }
         }
         .frame(height: 5)
+    }
+
+    /// A visible sliver keeps tiny shares legible; a zero share draws no fill at all.
+    nonisolated static func fillWidth(share: Double, trackWidth: CGFloat) -> CGFloat {
+        guard share > 0 else { return 0 }
+        return max(trackWidth * min(share, 1), 4)
     }
 }
 

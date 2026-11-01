@@ -454,11 +454,12 @@ struct ShareStatsTests {
     }
 
     @Test @MainActor
-    func `model colors use provider identity instead of decorated account name`() throws {
+    func `model marks use provider identity instead of decorated account name`() throws {
         let payload = try #require(ShareStatsBuilder.make(model: Self.dashboard))
         let codexModel = try #require(payload.topModels.first { $0.provider == .codex })
 
-        #expect(ShareStatsCardView.providerPaletteIndex(for: codexModel, providers: payload.providers) == 1)
+        // The row's mark is keyed by `provider`, never by the decorated display name.
+        #expect(payload.providers.contains { $0.provider == codexModel.provider })
     }
 
     @Test
