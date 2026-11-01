@@ -18,6 +18,9 @@ struct ShareStatsModelPayload: Sendable, Equatable {
     let currencyCode: String
     let totalTokens: Int?
     let estimatedCost: Double?
+    /// Tokens per effort tier, classified from each raw model id before it collapses into the public
+    /// family label. Only the coarse tier leaves the snapshot, never the id.
+    var tierTokens: [ModelEffortTier: Int] = [:]
 }
 
 private struct ShareStatsModelFamilyKey: Hashable {
@@ -257,7 +260,8 @@ enum ShareStatsBuilder {
                     modelName: modelName,
                     currencyCode: group.currencyCode,
                     totalTokens: row.totalTokens,
-                    estimatedCost: estimatedCost)
+                    estimatedCost: estimatedCost,
+                    tierTokens: row.totalTokens.map { [ModelEffortTier.classify(row.modelName): $0] } ?? [:])
             }
         }
         let modelFamilies = Dictionary(grouping: sanitizedModels) { row in
@@ -281,7 +285,8 @@ enum ShareStatsBuilder {
                 modelName: key.modelName,
                 currencyCode: key.currencyCode,
                 totalTokens: totalTokens,
-                estimatedCost: estimatedCost)
+                estimatedCost: estimatedCost,
+                tierTokens: self.combinedTierTokens(rows.map(\.tierTokens)))
         }.sorted { lhs, rhs in
             switch (lhs.totalTokens, rhs.totalTokens) {
             case let (left?, right?) where left != right: return left > right
@@ -327,6 +332,18 @@ enum ShareStatsBuilder {
     private static func finiteCost(_ value: Double?) -> Double? {
         guard let value, value.isFinite, value >= 0 else { return nil }
         return value
+    }
+
+    /// Sums each tier across a family. A tier whose sum would overflow is dropped, which leaves the
+    /// mix partial rather than wrong; the bar then draws the remaining tiers only.
+    static func combinedTierTokens(_ mixes: [[ModelEffortTier: Int]]) -> [ModelEffortTier: Int] {
+        var result: [ModelEffortTier: Int] = [:]
+        for tier in ModelEffortTier.allCases {
+            let values = mixes.compactMap { $0[tier] }
+            guard !values.isEmpty, let sum = CheckedSum.integers(values) else { continue }
+            result[tier] = sum
+        }
+        return result
     }
 
     static func combinedTotalTokens(_ values: [Int?]) -> Int? {

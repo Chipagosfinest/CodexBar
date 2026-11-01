@@ -461,9 +461,14 @@ struct HeroBlock: View {
 
 // MARK: - Top models
 
-/// A provider's leading models: name, share of the provider's usage, and an ink bar for that share.
+/// A provider's leading models: name, share of the provider's usage, and a bar for that share stepped
+/// by effort tier (deep for high effort, pale for fast). Each row names its model, so the tile carries
+/// no separate key.
 struct WidgetTopModels: View {
     let models: [WidgetSnapshot.ModelShare]
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetRenderingModeOverride) private var renderingModeOverride
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -483,10 +488,17 @@ struct WidgetTopModels: View {
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
                     }
-                    QuotaBar(percent: model.share * 100, color: WidgetInk.data, height: 4)
+                    QuotaBar(percent: model.share * 100, color: self.barColor(model.modelName), height: 4)
                 }
             }
         }
+    }
+
+    /// Tinted and clear appearances mask colour to luminance, where the tier steps would only add noise.
+    private func barColor(_ modelName: String) -> Color {
+        guard (self.renderingModeOverride ?? self.renderingMode) == .fullColor else { return WidgetInk.data }
+        let color = ModelEffortTier.classify(modelName).color(dark: self.colorScheme == .dark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     static func shareText(_ share: Double) -> String {

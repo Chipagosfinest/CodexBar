@@ -203,8 +203,18 @@ struct ShareStatsCardView: View {
                         valueSize: Scale.value,
                         labelSize: Scale.label)
                 }
+                // The key sits under the list: full example names do not fit beside the header.
+                if shares != nil {
+                    ShareStatsTierLegend(tiers: Self.legendTiers(models), theme: self.theme)
+                        .padding(.top, 12)
+                }
             }
         }
+    }
+
+    /// Only the tiers drawn on the card, deep to light.
+    nonisolated static func legendTiers(_ models: [ShareStatsModelPayload]) -> [ModelEffortTier] {
+        Set(models.flatMap { $0.tierTokens.filter { $0.value > 0 }.keys }).sorted()
     }
 
     private var footer: some View {
@@ -280,8 +290,10 @@ struct ShareStatsTheme {
     /// Brand wash behind a mark. Lower on graphite, where a saturated hue at the same opacity turns
     /// muddy (an orange wash reads brown).
     let washOpacity: Double
+    let isDark: Bool
 
     init(colorScheme: ColorScheme) {
+        self.isDark = colorScheme == .dark
         if colorScheme == .dark {
             self.surface = Self.gray(0x17)
             self.plate = Self.gray(0x23)
@@ -297,6 +309,11 @@ struct ShareStatsTheme {
             self.muted = Color(red: 0x6E / 255, green: 0x6E / 255, blue: 0x6B / 255)
             self.washOpacity = 0.16
         }
+    }
+
+    func tierColor(_ tier: ModelEffortTier) -> Color {
+        let color = tier.color(dark: self.isDark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     private static func gray(_ value: Int) -> Color {
@@ -397,7 +414,10 @@ private struct ShareStatsModelRow: View {
                 }
                 if let share {
                     HStack(spacing: 10) {
-                        ShareStatsShareBar(share: share, theme: self.theme)
+                        ShareStatsShareBar(
+                            share: share,
+                            segments: ShareStatsTierSegments.make(self.model.tierTokens),
+                            theme: self.theme)
                         if let tokens = self.model.totalTokens {
                             Text(ShareStatsFormatting.compactCount(tokens))
                                 .font(.system(size: self.labelSize, weight: .medium))
@@ -428,21 +448,72 @@ private struct ShareStatsModelRow: View {
     }
 }
 
-/// Share of the whole in ink. Provider colour stays in the mark beside it.
+/// Each tier's fraction of one family's tokens, deep to light. Empty when the family has no tier mix.
+enum ShareStatsTierSegments {
+    static func make(_ tierTokens: [ModelEffortTier: Int]) -> [(tier: ModelEffortTier, fraction: Double)] {
+        let parts = tierTokens.filter { $0.value > 0 }.sorted { $0.key < $1.key }
+        let total = parts.reduce(0.0) { $0 + Double($1.value) }
+        guard total > 0, total.isFinite else { return [] }
+        return parts.map { (tier: $0.key, fraction: Double($0.value) / total) }
+    }
+}
+
+/// Share of the whole, split by the family's effort mix: one slate hue, deep for high effort, pale for
+/// fast. Provider identity stays in the mark beside it.
 private struct ShareStatsShareBar: View {
     let share: Double
+    let segments: [(tier: ModelEffortTier, fraction: Double)]
     let theme: ShareStatsTheme
 
     var body: some View {
         GeometryReader { proxy in
+            let width = max(proxy.size.width * min(max(self.share, 0), 1), 4)
             ZStack(alignment: .leading) {
                 Capsule().fill(self.theme.keyline)
-                Capsule()
-                    .fill(self.theme.ink.opacity(0.85))
-                    .frame(width: max(proxy.size.width * min(max(self.share, 0), 1), 4))
+                if self.segments.isEmpty {
+                    Capsule().fill(self.theme.ink.opacity(0.85)).frame(width: width)
+                } else {
+                    // A 2 pt surface gap separates tiers; slivers under the gap fold into their neighbour.
+                    let gap: CGFloat = 2
+                    let wide = self.segments.filter { width * $0.fraction >= gap + 1 }
+                    let largest = self.segments.max { $0.fraction < $1.fraction }
+                    let visible = wide.isEmpty ? largest.map { [$0] } ?? [] : wide
+                    let usable = width - gap * CGFloat(max(visible.count - 1, 0))
+                    let total = visible.reduce(0) { $0 + $1.fraction }
+                    HStack(spacing: gap) {
+                        ForEach(Array(visible.enumerated()), id: \.offset) { _, segment in
+                            Rectangle()
+                                .fill(self.theme.tierColor(segment.tier))
+                                .frame(width: max(usable * segment.fraction / max(total, .ulpOfOne), 1))
+                        }
+                    }
+                    .frame(width: width, alignment: .leading)
+                    .clipShape(Capsule())
+                }
             }
         }
         .frame(height: 5)
+    }
+}
+
+/// Tier key for the share bars. Examples are public model names, so the key adds no translated copy.
+private struct ShareStatsTierLegend: View {
+    let tiers: [ModelEffortTier]
+    let theme: ShareStatsTheme
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(self.tiers, id: \.self) { tier in
+                HStack(spacing: 6) {
+                    Capsule().fill(self.theme.tierColor(tier)).frame(width: 14, height: 5)
+                    Text(tier.legendExamples)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(self.theme.muted)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

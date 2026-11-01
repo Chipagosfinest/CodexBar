@@ -82,8 +82,13 @@ struct SpendModelRankingRows: View {
     var body: some View {
         if let ranking = SpendModelRanking.make(self.group.models) {
             VStack(alignment: .leading, spacing: 0) {
+                let visibleCount = SpendModelRanking.visibleRowCount(
+                    total: ranking.rows.count,
+                    showsAll: self.showsAllRows)
                 if let basis = ranking.basis {
                     HStack {
+                        SpendModelTierLegend(
+                            tiers: Self.legendTiers(ranking.rows.prefix(visibleCount).map(\.model.modelName)))
                         Spacer()
                         Text(basis == .cost ? L("Estimated spend") : L("Tracked tokens"))
                             .font(.caption)
@@ -91,9 +96,6 @@ struct SpendModelRankingRows: View {
                     }
                     .padding(.bottom, 2)
                 }
-                let visibleCount = SpendModelRanking.visibleRowCount(
-                    total: ranking.rows.count,
-                    showsAll: self.showsAllRows)
                 ForEach(Array(ranking.rows.prefix(visibleCount).enumerated()), id: \.element.id) { index, row in
                     if index > 0 {
                         Divider()
@@ -115,10 +117,42 @@ struct SpendModelRankingRows: View {
     }
 }
 
+extension SpendModelRankingRows {
+    /// Only the tiers among the visible rows, deep to light.
+    nonisolated static func legendTiers(_ modelNames: [String]) -> [ModelEffortTier] {
+        Set(modelNames.map(ModelEffortTier.classify)).sorted()
+    }
+}
+
+/// Tier key for the share bars. Examples are public model names, so the key adds no translated copy.
+struct SpendModelTierLegend: View {
+    let tiers: [ModelEffortTier]
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ForEach(self.tiers, id: \.self) { tier in
+                let color = tier.color(dark: self.colorScheme == .dark)
+                HStack(spacing: 4) {
+                    Capsule()
+                        .fill(Color(red: color.red, green: color.green, blue: color.blue))
+                        .frame(width: 10, height: 4)
+                    Text(tier.legendExamples)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct SpendModelRankingRow: View {
     let row: SpendModelRanking.Row
     let basis: SpendModelRanking.Basis?
     let currencyCode: String
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -143,13 +177,19 @@ private struct SpendModelRankingRow: View {
                         .frame(minWidth: 76, alignment: .trailing)
                 }
                 if let share = self.row.share {
-                    SpendShareBar(share: share, color: Color.primary.opacity(0.8))
+                    SpendShareBar(share: share, color: self.barColor)
                 }
             }
         }
         .monospacedDigit()
         .padding(.vertical, 7)
         .accessibilityElement(children: .combine)
+    }
+
+    /// One slate hue stepped by effort tier: deep for high effort, pale for fast models.
+    private var barColor: Color {
+        let color = ModelEffortTier.classify(self.row.model.modelName).color(dark: self.colorScheme == .dark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     private var valueText: String {
@@ -172,7 +212,7 @@ private struct SpendModelRankingRow: View {
 
 /// The provider's real mark on a neutral plate washed with its brand tint. The tint identifies; the
 /// glyph keeps its own contrast (curated full-colour mark, or the template mark in the label colour),
-/// and the share bar stays neutral so colour never encodes the amount.
+/// and the share bar's step names the effort tier while its length carries the amount.
 private struct SpendProviderMarkChip: View {
     let provider: UsageProvider
     @Environment(\.colorScheme) private var colorScheme
