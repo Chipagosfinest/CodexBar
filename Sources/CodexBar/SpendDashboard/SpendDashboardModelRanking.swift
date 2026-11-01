@@ -122,7 +122,7 @@ private struct SpendModelRankingRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            SpendProviderIcon(provider: self.row.model.provider, size: 18)
+            SpendProviderMarkChip(provider: self.row.model.provider)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(self.row.model.modelName)
@@ -143,7 +143,7 @@ private struct SpendModelRankingRow: View {
                         .frame(minWidth: 76, alignment: .trailing)
                 }
                 if let share = self.row.share {
-                    SpendShareBar(share: share, color: self.barColor)
+                    SpendShareBar(share: share, color: Color.primary.opacity(0.8))
                 }
             }
         }
@@ -168,11 +168,29 @@ private struct SpendModelRankingRow: View {
         }
         return self.basis == nil ? text : spendDashboardLowerBoundText(text, isLowerBound: isLowerBound)
     }
+}
 
-    /// The trend chart's color for this provider, so a model's bar matches its provider's stack.
-    private var barColor: Color {
-        let base = ProviderAccentPalette.color(for: self.row.model.provider)
-        return Color(red: base.red, green: base.green, blue: base.blue)
+/// The provider's real mark on a neutral plate washed with its brand tint. The tint identifies; the
+/// glyph keeps its own contrast (curated full-colour mark, or the template mark in the label colour),
+/// and the share bar stays neutral so colour never encodes the amount.
+private struct SpendProviderMarkChip: View {
+    let provider: UsageProvider
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let tint = ProviderAccentPalette.color(for: self.provider)
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(.quaternary)
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(red: tint.red, green: tint.green, blue: tint.blue)
+                    .opacity(self.colorScheme == .dark ? 0.10 : 0.16))
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
+            SpendProviderIcon(provider: self.provider, style: .brand, size: 15)
+        }
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
     }
 }
 
