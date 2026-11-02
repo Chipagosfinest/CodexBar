@@ -101,6 +101,18 @@ struct MenuBarUsageTotalTests {
     }
 
     @Test
+    func `a forecast within the hour warns like the dropdown does`() throws {
+        let total = try #require(MenuBarUsageTotal(entries: [
+            Entry(provider: .claude, remainingPercent: 40, isStale: false, runsOutMinutes: 45),
+            Entry(provider: .cursor, remainingPercent: 40, isStale: false, runsOutMinutes: 61),
+            Entry(provider: .codex, remainingPercent: 5, isStale: false),
+            Entry(provider: .gemini, remainingPercent: 40, isStale: true, runsOutMinutes: 5),
+        ]))
+        // Limits left low come first; a forecast only says when one will get there.
+        #expect(total.nearLimit.map(\.provider) == [.codex, .claude])
+    }
+
+    @Test
     func `stale data never raises the warning but still counts toward the total`() throws {
         let total = try #require(MenuBarUsageTotal(entries: [
             Entry(provider: .claude, remainingPercent: 2, isStale: true),

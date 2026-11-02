@@ -145,16 +145,18 @@ extension StatusItemController {
             let source = self.menuBarUsageSource(for: provider)
             guard self.isEnabled(provider) || source.isFleet,
                   let snapshot = source.snapshot,
-                  let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: self.menuBarLayoutRenderData(
+                  case let data = self.menuBarLayoutRenderData(
                       provider: provider,
                       snapshot: snapshot,
                       warningFlash: false,
-                      now: now))
+                      now: now),
+                  let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: data)
             else { return nil }
             return MenuBarUsageTotal.Entry(
                 provider: provider,
                 remainingPercent: remaining,
-                isStale: self.menuBarIsStale(for: provider))
+                isStale: self.menuBarIsStale(for: provider),
+                runsOutMinutes: data.metrics.runsOutMinutes)
         }
         return MenuBarUsageTotal(entries: entries)
     }

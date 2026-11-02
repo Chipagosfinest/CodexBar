@@ -9,10 +9,18 @@ struct MenuBarUsageTotal: Equatable {
         let provider: UsageProvider
         let remainingPercent: Double
         let isStale: Bool
+        var runsOutMinutes: Int?
+
+        var raisesWarning: Bool {
+            guard !self.isStale else { return false }
+            return self.remainingPercent <= MenuBarUsageTotal.nearLimitRemainingPercent
+                || (self.runsOutMinutes ?? .max) <= MenuBarUsageTotal.imminentRunsOutMinutes
+        }
     }
 
-    /// Remaining share at or below which a provider raises the warning.
+    /// The Overview's red rule: at most this share left, or a forecast this close.
     static let nearLimitRemainingPercent: Double = 10
+    static let imminentRunsOutMinutes = 60
 
     let averageRemainingPercent: Double
     let providerCount: Int
@@ -28,7 +36,7 @@ struct MenuBarUsageTotal: Equatable {
         self.providerCount = entries.count
         self.isStale = entries.allSatisfy(\.isStale)
         self.nearLimit = entries.enumerated()
-            .filter { !$0.element.isStale && $0.element.remainingPercent <= Self.nearLimitRemainingPercent }
+            .filter(\.element.raisesWarning)
             .sorted { lhs, rhs in
                 lhs.element.remainingPercent == rhs.element.remainingPercent
                     ? lhs.offset < rhs.offset
