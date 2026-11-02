@@ -149,8 +149,8 @@ extension StatusItemController {
                 snapshot: snapshot,
                 warningFlash: false,
                 now: now)
-            let measured = MenuBarUsageTotal.measuredWindows(snapshot: snapshot)
-            guard let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: data, measured: measured)
+            let measured = MenuBarUsageTotal.measuredWindows(snapshot: snapshot, now: now)
+            guard let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: data, measured: measured, now: now)
             else { return nil }
             return MenuBarUsageTotal.Entry(
                 provider: provider,
@@ -171,7 +171,8 @@ extension StatusItemController {
         now: Date) -> Int?
     {
         let layout = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: now)
-        let lanes = [layout.session, layout.weekly].compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
+        let lanes = [layout.session, layout.weekly].compactMap(\.self)
+            .filter { !$0.isSyntheticPlaceholder && ($0.resetsAt.map { $0 > now } ?? true) }
         return (measured + lanes)
             .compactMap {
                 self.store.weeklyPace(

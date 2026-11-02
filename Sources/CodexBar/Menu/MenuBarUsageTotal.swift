@@ -46,17 +46,27 @@ struct MenuBarUsageTotal: Equatable {
     }
 
     /// Every quota the snapshot actually measured. Semantic lanes can omit one (Cursor's Total), and a named window
-    /// with unknown usage carries a placeholder percent.
-    static func measuredWindows(snapshot: UsageSnapshot) -> [RateWindow] {
+    /// with unknown usage carries a placeholder percent. A window past its reset no longer describes the quota; this is
+    /// the same rule the Codex projection applies before a window can reach the menu bar.
+    static func measuredWindows(snapshot: UsageSnapshot, now: Date) -> [RateWindow] {
         let named = snapshot.extraRateWindows?.filter(\.usageKnown).map(\.window) ?? []
         return ([snapshot.primary, snapshot.secondary, snapshot.tertiary].compactMap(\.self) + named)
-            .filter { !$0.isSyntheticPlaceholder }
+            .filter { !$0.isSyntheticPlaceholder && !self.isPastReset($0.resetsAt, now: now) }
+    }
+
+    private static func isPastReset(_ resetsAt: Date?, now: Date) -> Bool {
+        resetsAt.map { $0 <= now } ?? false
     }
 
     /// The limit that stops a provider next. A balance-backed automatic lane has no meaningful percent, so a provider
     /// with only that lane reports no quota at all, and its raw windows are not quotas either.
     @MainActor
-    static func tightestRemainingPercent(data: MenuBarLayoutRenderData, measured: [RateWindow] = []) -> Double? {
+    static func tightestRemainingPercent(
+        data: MenuBarLayoutRenderData,
+        measured: [RateWindow] = [],
+        now: Date = .init())
+        -> Double?
+    {
         var windows: [PercentWindow] = [.session, .weekly, .scopedWeekly]
         var remaining = measured.map(\.remainingPercent)
         if data.automaticText == nil {
@@ -64,7 +74,10 @@ struct MenuBarUsageTotal: Equatable {
         } else {
             remaining = []
         }
-        return (windows.compactMap { MenuBarLayoutRenderer.window($0, data: data)?.remainingPercent } + remaining).min()
+        let lanes = windows.compactMap { MenuBarLayoutRenderer.window($0, data: data) }
+            .filter { !self.isPastReset($0.resetsAt, now: now) }
+            .map(\.remainingPercent)
+        return (lanes + remaining).min()
     }
 }
 

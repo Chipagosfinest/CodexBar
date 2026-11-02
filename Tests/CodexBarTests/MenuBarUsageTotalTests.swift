@@ -352,6 +352,91 @@ struct MenuBarUsageTotalTests {
         #expect(total.nearLimit.first?.remainingPercent == 40)
     }
 
+    private static func totalController(
+        suite: String,
+        provider: UsageProvider,
+        snapshot: UsageSnapshot) throws -> (StatusItemController, SettingsStore)
+    {
+        let settings = testSettingsStore(suiteName: suite)
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.unifiedIconSource = .allProviders
+        // Merging needs two enabled providers; the one without a snapshot stays out of the total.
+        for enabled in [UsageProvider.codex, .claude] {
+            try settings.setProviderEnabled(
+                provider: enabled,
+                metadata: #require(ProviderRegistry.shared.metadata[enabled]),
+                enabled: true)
+        }
+        let fetcher = UsageFetcher()
+        let store = UsageStore(
+            fetcher: fetcher,
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        store._setSnapshotForTesting(snapshot, provider: provider)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: fetcher.loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: .system)
+        return (controller, settings)
+    }
+
+    @Test
+    func `a limit whose reset has passed no longer warns`() throws {
+        let now = Date()
+        let (controller, _) = try Self.totalController(
+            suite: "MenuBarUsageTotalTests-reset",
+            provider: .codex,
+            snapshot: UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: 1,
+                    windowMinutes: 300,
+                    resetsAt: now.addingTimeInterval(3600),
+                    resetDescription: nil),
+                secondary: RateWindow(
+                    usedPercent: 100,
+                    windowMinutes: 10080,
+                    resetsAt: now.addingTimeInterval(-10),
+                    resetDescription: nil),
+                updatedAt: now))
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let total = try #require(controller.menuBarUsageTotal(now: now))
+        #expect(total.nearLimit.isEmpty)
+        #expect(total.averageRemainingPercent == 99)
+    }
+
+    @Test
+    func `the warning follows the clock on manual refresh in every menu bar style`() throws {
+        let now = Date()
+        // One hour in at 60% used warns; 35 idle minutes later the same usage lasts more than an hour.
+        let (controller, settings) = try Self.totalController(
+            suite: "MenuBarUsageTotalTests-clock",
+            provider: .claude,
+            snapshot: UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: 60,
+                    windowMinutes: 300,
+                    resetsAt: now.addingTimeInterval(4 * 3600),
+                    resetDescription: nil),
+                secondary: nil,
+                updatedAt: now))
+        defer { controller.releaseStatusItemsForTesting() }
+
+        #expect(try #require(controller.menuBarUsageTotal(now: now)).nearLimit.map(\.provider) == [.claude])
+        #expect(try #require(controller.menuBarUsageTotal(now: now.addingTimeInterval(35 * 60))).nearLimit.isEmpty)
+
+        controller.updateIcons()
+        #expect(controller._test_isMenuBarCountdownRefreshScheduled())
+        settings.unifiedIconSource = .currentSelection
+        controller.updateIcons()
+        #expect(!controller._test_isMenuBarCountdownRefreshScheduled())
+    }
+
     @Test
     func `all providers choice is opt in and persists`() {
         let defaults = InMemoryUserDefaults()
