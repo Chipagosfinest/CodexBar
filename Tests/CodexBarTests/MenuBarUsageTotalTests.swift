@@ -265,6 +265,21 @@ struct MenuBarUsageTotalTests {
         controller.updateIcons()
         #expect(button.attributedTitle.length == 0)
         #expect(button.accessibilityTitle()?.contains("near limit") != true)
+
+        // Leaving mid-warning must not strand the capsule on the shared merged status item.
+        store._setSnapshotForTesting(Self.snapshot(used: 20, weeklyUsed: 96), provider: .claude)
+        controller.updateIcons()
+        #expect(button.attributedTitle.length > 0)
+        for style in [false, true] {
+            settings.unifiedIconSource = .allProviders
+            settings.menuBarShowsBrandIconWithPercent = style
+            controller.updateIcons()
+            #expect(button.accessibilityTitle()?.contains("near limit") == true)
+            settings.unifiedIconSource = .currentSelection
+            controller.updateIcons()
+            #expect(button.accessibilityTitle()?.contains("near limit") != true)
+            #expect(button.attributedTitle.containsAttachments == false)
+        }
     }
 
     @Test

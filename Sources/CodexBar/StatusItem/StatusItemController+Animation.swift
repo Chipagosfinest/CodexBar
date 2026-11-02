@@ -717,6 +717,11 @@ extension StatusItemController {
         {
             button.setAccessibilityTitle(nil)
         }
+        if let label = self.menuBarLayoutRenderer.usageTotalMemo?.rendered.accessibilityLabel,
+           button.accessibilityTitle() == label
+        {
+            button.setAccessibilityTitle(nil)
+        }
         let image = tint.map { MenuBarLayoutRenderer.attachmentImage(image, tint: $0, isMonochrome: false) } ?? image
         let isDebugApp = Self.isDebugApp(bundleIdentifier: Bundle.main.bundleIdentifier)
         let value = Self.buttonTitle(
