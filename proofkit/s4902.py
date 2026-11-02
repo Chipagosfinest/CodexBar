@@ -80,7 +80,8 @@ app.ui('click', x, show_y)
 time.sleep(3)
 app.shot('v4-show-details-selects-provider', 'after clicking Show details')
 closed = not app.menus()
-kit.defaults_snapshot('nav-after-show-details')
+saved_after_chart = kit.defaults_snapshot('nav-after-show-details')
+check('the click after the nested chart closed the menu and saved the Claude tab', closed and saved_after_chart.get('mergedMenuLastSelectedWasOverview') is False and saved_after_chart.get('selectedMenuProvider') == 'claude', saved_after_chart)
 
 
 def on_claude_tab():
@@ -130,17 +131,18 @@ app.ui('click', x, show_y)
 time.sleep(3)
 direct_closed = not app.menus()
 app.shot('v8-after-direct-show-details', f'closed={direct_closed}')
-kit.defaults_snapshot('nav-after-direct-show-details')
+saved_direct = kit.defaults_snapshot('nav-after-direct-show-details')
+check('the direct click closed the menu and saved the Claude tab', direct_closed and saved_direct.get('mergedMenuLastSelectedWasOverview') is False and saved_direct.get('selectedMenuProvider') == 'claude', saved_direct)
 if direct_closed:
     app.open_menu()
 app.shot('v9-reopened-after-direct-show-details')
 direct, detail = on_claude_tab()
 finding('Show details reached directly selects the provider tab', direct, detail)
-# The row click itself is the other route to the provider tab.
-if not direct:
-    overview_tab()
+# The row click itself is the other route to the provider tab, and must keep working beside the action.
+overview_tab()
+app.shot('v9b-back-on-overview')
 claude = provider_row('Claude')
-if claude and not direct:
+if claude:
     app.click_row(claude)
     time.sleep(2.5)
     if not app.menus():
@@ -148,7 +150,7 @@ if claude and not direct:
     app.shot('v10-row-click-selects-provider', 'pointer click on the Compact row')
     row_click, detail = on_claude_tab()
     check('pointer click on the Compact row selects the Claude provider tab', row_click, detail)
-check('provider-tab selection reachable from the flyout (Show details)', results_after_chart or direct, f'after chart={results_after_chart} direct={direct}')
+check('Show details selects the provider tab both after the nested chart and directly', results_after_chart and direct, f'after chart={results_after_chart} direct={direct}')
 say(f'recording exit={rec.wait(timeout=100)}')
 app.quit()
 
