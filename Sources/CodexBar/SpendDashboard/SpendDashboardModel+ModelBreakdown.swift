@@ -35,8 +35,8 @@ extension SpendDashboardModel {
     }
 
     static func dailyModelCosts(summary: InputSummary, entries: [WindowEntry]) -> [DailyModelCost] {
-        // Apply the accounting owner's reconciliation policy before exposing model attribution.
-        // #2643 retains priced Codex routing histories only when they match the known daily subtotal.
+        // Provider-specific by design: Codex retains unpriced routing rows only when its priced rows
+        // reconcile to the known daily subtotal (#2643); malformed costs still fail closed.
         guard entries.allSatisfy({
             Self.hasCompleteModelCostCoverage($0.entry) ||
                 (summary.input.provider == .codex && Self.hasRetainablePartialCodexModelCostCoverage($0.entry))
