@@ -159,6 +159,9 @@ extension StatusItemController {
         if let stackedProviders = self.stackedMergeIconProvidersIfActive() {
             return [stackedProviders.top.instanceID, stackedProviders.bottom.instanceID]
         }
+        if let usageTotalProviders = self.usageTotalProvidersIfActive() {
+            return usageTotalProviders.map(\.instanceID)
+        }
         if self.shouldMergeIcons {
             return [self.primaryProviderForUnifiedIcon()]
         }
@@ -171,7 +174,8 @@ extension StatusItemController {
             return true
         }
         guard self.stackedMergeIconProvidersIfActive() == nil,
-              self.shouldMergeIcons, self.settings.unifiedIconSource == .highestUsage
+              self.shouldMergeIcons,
+              self.settings.unifiedIconSource == .highestUsage || self.settings.unifiedIconSource == .allProviders
         else {
             return false
         }

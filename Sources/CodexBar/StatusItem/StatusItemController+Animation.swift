@@ -253,6 +253,7 @@ extension StatusItemController {
         }
         defer {
             let providers = self.stackedMergeIconProvidersIfActive().map { [$0.top, $0.bottom] }
+                ?? self.usageTotalProvidersIfActive()
                 ?? self.primaryProviderForUnifiedIcon().firstPartyProvider.map { [$0] } ?? []
             self.updateMenuBarSourceDescription(for: button, providers: providers)
         }
@@ -260,6 +261,11 @@ extension StatusItemController {
         if let rows = self.stackedMergeIconProvidersIfActive(),
            let result = self.applyStoredStackedMenuBarLayoutIfNeeded(top: rows.top, bottom: rows.bottom)
         {
+            return result
+        }
+        if self.usageTotalProvidersIfActive() != nil {
+            let result = self.applyUsageTotal(for: button)
+            self.noteIconPerfRender(skipped: result)
             return result
         }
         let selected = self.primaryProviderForUnifiedIcon()
@@ -1210,7 +1216,9 @@ extension StatusItemController {
             if let provider = instanceID.firstPartyProvider { return self.isEnabled(provider) }
             return allowsPlugins && localEnabled.contains(instanceID)
         }
-        if self.settings.unifiedIconSource == .highestUsage, self.shouldMergeIcons {
+        if self.settings.unifiedIconSource == .highestUsage || self.settings.unifiedIconSource == .allProviders,
+           self.shouldMergeIcons
+        {
             let candidates = overview.compactMap(\.firstPartyProvider)
             if let highest = self.store.providerWithHighestUsage(
                 candidateProviders: candidates,
