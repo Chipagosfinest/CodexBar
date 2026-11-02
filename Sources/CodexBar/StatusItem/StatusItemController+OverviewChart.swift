@@ -15,6 +15,7 @@ extension OverviewDailySpend {
         let last = calendar.startOfDay(for: group.chartDomain.upperBound.addingTimeInterval(-1))
         guard let first = calendar.date(byAdding: .day, value: 1 - model.requestedDays, to: last) else { return nil }
         let formatter = DateFormatter()
+        formatter.locale = codexBarLocalizedLocale()
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
         formatter.timeZone = group.timeZone
         // Daily summaries cover only days every provider can report; the headline uses each full window.
@@ -31,9 +32,14 @@ extension OverviewDailySpend {
             let id = "\(day.timeIntervalSince1970)"
             let rows = summaries[day]?.providers ?? []
             stacks[id] = OverviewDailySpend.segments(rows: rows, legend: legend)
-            let breakdown = rows.filter { ($0.totalCost ?? 0) > 0 }.compactMap { row in
-                row.totalCost
-                    .map { "\(row.displayName) \(UsageFormatter.currencyString($0, currencyCode: group.currencyCode))" }
+            let breakdown = rows.filter { ($0.totalCost ?? 0) > 0 }.map { row in
+                let amount = spendDashboardBreakdownMetricText(
+                    cost: row.totalCost,
+                    tokens: nil,
+                    currencyCode: group.currencyCode,
+                    incompleteRequestCount: row.incompleteRequestCount,
+                    costIsLowerBound: row.costIsLowerBound)
+                return "\(row.displayName) \(amount)"
             }
             points.append(MenuUsageBarPoint(
                 id: id,

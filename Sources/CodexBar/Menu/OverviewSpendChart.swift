@@ -173,7 +173,7 @@ struct OverviewDailySpend: Equatable {
     }
 
     /// A day's bar, in legend order with higher effort nearest the baseline. It always sums to the day's known spend:
-    /// cost a provider did not attribute to a model counts as standard, the tier for any model that gives no signal.
+    /// missing or inconsistent model detail stays an unclassified block in the standard shade.
     static func segments(rows: [SpendDashboardModel.DailyProviderRow], legend: [LegendEntry]) -> [Segment] {
         var result: [Segment] = []
         for entry in legend {
@@ -181,9 +181,10 @@ struct OverviewDailySpend: Equatable {
             let costs = rows.filter { $0.provider == provider }.flatMap { row -> [(ModelEffortTier, Double)] in
                 guard let total = row.totalCost, total > 0, total.isFinite else { return [] }
                 let attributed = row.modelCosts.map(\.cost).reduce(0, +)
-                let scale = attributed > total ? total / attributed : 1
-                let models = row.modelCosts.map { (ModelEffortTier.classify($0.modelName), $0.cost * scale) }
-                return models + [(.standard, max(0, total - attributed))]
+                guard attributed > 0, row.modelCosts.allSatisfy({ SpendDashboardModel.validCost($0.cost) != nil }),
+                      SpendDashboardModel.costsMatch(attributed, total)
+                else { return [(.standard, total)] }
+                return row.modelCosts.map { (ModelEffortTier.classify($0.modelName), $0.cost) }
             }
             for tier in ModelEffortTier.allCases.sorted() {
                 let cost = costs.filter { $0.0 == tier }.map(\.1).reduce(0, +)

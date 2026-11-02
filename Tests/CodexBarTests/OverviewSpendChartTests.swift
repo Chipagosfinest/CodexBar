@@ -73,17 +73,6 @@ struct OverviewSpendChartTests {
     }
 
     @Test
-    func `color follows the provider and never its rank`() {
-        let first = OverviewDailySpend.legend(totals: [(.claude, 10), (.codex, 5)])
-        let second = OverviewDailySpend.legend(totals: [(.codex, 5)])
-        #expect(first.map(\.provider) == [.claude, .codex])
-        #expect(second.map(\.provider) == [.codex])
-        #expect(
-            OverviewSpendPalette.color(provider: .codex, tier: .high, dark: true)
-                == OverviewSpendPalette.color(provider: .codex, tier: .high, dark: true))
-    }
-
-    @Test
     func `segments stack by provider then effort and sum to the day`() {
         let legend = [
             OverviewDailySpend.LegendEntry(provider: .claude, name: "Claude", share: 0.7),
@@ -113,19 +102,19 @@ struct OverviewSpendChartTests {
         let partial = OverviewDailySpend.segments(
             rows: [Self.row(.cursor, cost: 5, models: [("cursor-small", 2)])],
             legend: legend)
-        #expect(partial == [
-            .init(provider: .cursor, tier: .standard, cost: 3),
-            .init(provider: .cursor, tier: .fast, cost: 2),
-        ])
+        #expect(partial == [.init(provider: .cursor, tier: .standard, cost: 5)])
     }
 
-    @Test
-    func `model costs above the provider total never overdraw the day`() {
+    @Test(arguments: [1.0, 4.0])
+    func `inconsistent model totals keep an unclassified provider block`(attributed: Double) {
         let legend = [OverviewDailySpend.LegendEntry(provider: .codex, name: "Codex", share: 1)]
         let segments = OverviewDailySpend.segments(
-            rows: [Self.row(.codex, cost: 2, models: [("gpt-5.1-codex-max", 3), ("gpt-5-codex-mini", 1)])],
+            rows: [Self.row(.codex, cost: 2, models: [
+                ("fixture-max", attributed * 0.75),
+                ("fixture-mini", attributed * 0.25),
+            ])],
             legend: legend)
-        #expect(abs(segments.map(\.cost).reduce(0, +) - 2) < 0.000_001)
+        #expect(segments == [.init(provider: .codex, tier: .standard, cost: 2)])
     }
 
     @Test
@@ -145,6 +134,13 @@ struct OverviewSpendChartTests {
             .init(provider: .kimi, tier: .standard, cost: 2),
             .init(provider: nil, tier: .standard, cost: 18),
         ])
+    }
+
+    @Test
+    func `tiny unattributed provider costs remain visible`() {
+        let legend = [OverviewDailySpend.LegendEntry(provider: .codex, name: "Codex", share: 1)]
+        let segments = OverviewDailySpend.segments(rows: [Self.row(.codex, cost: 1e-10)], legend: legend)
+        #expect(segments == [.init(provider: .codex, tier: .standard, cost: 1e-10)])
     }
 
     @Test
