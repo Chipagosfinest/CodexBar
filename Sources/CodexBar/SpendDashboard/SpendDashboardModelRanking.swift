@@ -42,7 +42,10 @@ struct SpendModelRanking: Equatable {
 
     static func make(_ group: SpendDashboardModel.CurrencyGroup) -> SpendModelRanking? {
         guard let ranking = self.make(group.models) else { return nil }
-        guard group.modelHistoryCompleteness == .incomplete else { return ranking }
+        let completeness = ranking.basis == .tokens
+            ? group.modelTokenAttributionCompleteness
+            : group.modelHistoryCompleteness
+        guard completeness == .incomplete else { return ranking }
         return SpendModelRanking(
             basis: ranking.basis,
             rows: ranking.rows.map { Row(model: $0.model, value: $0.value, share: nil) },

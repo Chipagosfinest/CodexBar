@@ -26,15 +26,22 @@ extension SpendDashboardModel {
     struct ModelSummary {
         let rows: [ModelRow]
         let completeness: ModelHistoryCompleteness
+        let tokenAttributionCompleteness: ModelHistoryCompleteness
     }
 
     static func modelSummary(summaries: [InputSummary]) -> ModelSummary {
         var aggregates: [ModelKey: ModelAccumulator] = [:]
         var completeness = ModelHistoryCompleteness.complete
+        var tokenAttributionCompleteness = ModelHistoryCompleteness.complete
         for summary in summaries {
             let input = summary.input
             let hasCompleteTokenHistory = summary.totalTokens != nil && summary.entries.allSatisfy {
                 Self.hasCompleteModelTokenCoverage($0.entry) || $0.entry.incompleteRequestCount > 0
+            }
+            if summary.totalTokens == nil || !summary.entries.allSatisfy({
+                Self.hasCompleteModelTokenCoverage($0.entry)
+            }) {
+                tokenAttributionCompleteness = .incomplete
             }
             for windowEntry in summary.entries {
                 let entry = windowEntry.entry
@@ -96,6 +103,12 @@ extension SpendDashboardModel {
             completeness = .incomplete
         }
 
+        if aggregates.values.contains(where: {
+            !$0.sawTokens || $0.invalidTokens || $0.overflowedTokens || $0.tokens == nil
+        }) {
+            tokenAttributionCompleteness = .incomplete
+        }
+
         let rows = aggregates.map { key, value in
             ModelRow(
                 rank: 0,
@@ -131,7 +144,10 @@ extension SpendDashboardModel {
                 tokenMix: row.tokenMix,
                 incompleteRequestCount: row.incompleteRequestCount)
         }
-        return ModelSummary(rows: rows, completeness: completeness)
+        return ModelSummary(
+            rows: rows,
+            completeness: completeness,
+            tokenAttributionCompleteness: tokenAttributionCompleteness)
     }
 
     static func canRetainPartialCodexModelHistory(_ summary: InputSummary) -> Bool {

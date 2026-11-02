@@ -269,6 +269,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         let coveredDayCount: Int
         let chartDomain: ClosedRange<Date>
         let modelHistoryCompleteness: ModelHistoryCompleteness
+        let modelTokenAttributionCompleteness: ModelHistoryCompleteness
         let incompleteModelProviders: Set<UsageProvider>
         let tokenMix: CostUsageTokenMix
         let coverageAccumulator: CostUsageCoverageAccumulator
@@ -316,6 +317,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             coveredDayCount: Int,
             chartDomain: ClosedRange<Date>,
             modelHistoryCompleteness: ModelHistoryCompleteness,
+            modelTokenAttributionCompleteness: ModelHistoryCompleteness = .incomplete,
             incompleteModelProviders: Set<UsageProvider> = [],
             tokenMix: CostUsageTokenMix = CostUsageTokenMix(),
             coverageAccumulator: CostUsageCoverageAccumulator = CostUsageCoverageAccumulator(),
@@ -336,6 +338,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             self.coveredDayCount = coveredDayCount
             self.chartDomain = chartDomain
             self.modelHistoryCompleteness = modelHistoryCompleteness
+            self.modelTokenAttributionCompleteness = modelTokenAttributionCompleteness
             self.incompleteModelProviders = incompleteModelProviders
             self.tokenMix = tokenMix
             self.coverageAccumulator = coverageAccumulator
@@ -632,6 +635,11 @@ struct SpendDashboardModel: Equatable, Sendable {
             modelSummary.completeness == .complete && !scopedSummaries.contains(where: \.historyScanIsPartial)
             ? ModelHistoryCompleteness.complete
             : ModelHistoryCompleteness.incomplete
+        let modelTokenAttributionCompleteness = modelSummaries.count == scopedSummaries.count &&
+            modelSummary.tokenAttributionCompleteness == .complete &&
+            !scopedSummaries.contains(where: \.historyScanIsPartial)
+            ? ModelHistoryCompleteness.complete
+            : ModelHistoryCompleteness.incomplete
         let dailyPoints = Self.dailyPoints(summaries: summaries)
         var tokenMix = CostUsageTokenMix()
         var coverage = CostUsageCoverageAccumulator()
@@ -702,6 +710,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             coveredDayCount: Self.dayCount(in: Self.commonCoverageInterval(summaries: summaries), calendar: calendar),
             chartDomain: Self.chartDomain(bounds: bounds, calendar: calendar),
             modelHistoryCompleteness: modelHistoryCompleteness,
+            modelTokenAttributionCompleteness: modelTokenAttributionCompleteness,
             incompleteModelProviders: incompleteModelProviders,
             tokenMix: tokenMix,
             coverageAccumulator: coverage,
