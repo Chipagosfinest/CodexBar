@@ -105,8 +105,9 @@ extension StatusItemController {
             return
         }
         let rawProvider = String(represented.dropFirst(Self.overviewRowIdentifierPrefix.count))
+        // A rebuild can detach a clicked flyout item before AppKit sends its action, leaving it without a menu.
         guard let provider = MergedOverviewRow.providerID(from: rawProvider),
-              let menu = sender.menu?.supermenu ?? sender.menu
+              let menu = sender.menu?.supermenu ?? sender.menu ?? self.mergedMenu
         else {
             return
         }
