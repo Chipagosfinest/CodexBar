@@ -214,6 +214,10 @@ extension StatusItemController {
             } else {
                 false
             }
+        case Self.overviewProviderDetailID:
+            identity.provider.map {
+                self.appendOverviewProviderDetail(to: menu, provider: $0, width: width)
+            } ?? false
         default:
             false
         }
@@ -233,7 +237,12 @@ extension StatusItemController {
     private func hostedSubviewIdentity(for menu: NSMenu)
     -> HostedSubviewIdentity? {
         // Its rows are built with the flyout, and "Show details" carries a row ID rather than a chart ID.
-        if menu is OverviewProviderDetailMenu, menu.items.first?.view != nil { return nil }
+        if let provider = (menu as? OverviewProviderDetailMenu)?.provider {
+            return HostedSubviewIdentity(
+                chartID: Self.overviewProviderDetailID,
+                provider: provider,
+                providerRawValue: provider.rawValue)
+        }
         for item in menu.items {
             guard let chartID = item.representedObject as? String else { continue }
             let providerRawValue = self.hostedSubviewProviderRawValue(for: item)
@@ -287,6 +296,9 @@ extension StatusItemController {
             .text(identity.provider.map(self.storageBreakdownRenderSignature(for:)) ?? "missing-provider")
         case Self.statusComponentsID:
             .text(identity.provider.map(self.statusComponentsRenderSignature(for:)) ?? "missing-provider")
+        case Self.overviewProviderDetailID:
+            // The flyout shows the whole card, so any change to its model is a change to what it should show.
+            .text(identity.provider.map { String(describing: self.store.menuCardModel(for: $0)) } ?? "missing-provider")
         default:
             .text("unknown")
         }

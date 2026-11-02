@@ -2,7 +2,10 @@ import AppKit
 import CodexBarCore
 
 /// A row's flyout. The type marks it as hosted, so reopening it never falls through to the root menu build.
-final class OverviewProviderDetailMenu: NSMenu {}
+final class OverviewProviderDetailMenu: NSMenu {
+    /// Hydrated rows carry no chart ID, so reopening reads the provider from here to rebuild a stale card.
+    var provider: UsageProvider?
+}
 
 extension StatusItemController {
     static let overviewProviderDetailID = "overviewProviderDetail"
@@ -42,6 +45,7 @@ extension StatusItemController {
     /// The row's flyout. It sits beside the menu, so opening it can never push the footer off screen.
     func makeOverviewLineSubmenu(provider: UsageProvider, width: CGFloat) -> NSMenu {
         let submenu = OverviewProviderDetailMenu()
+        submenu.provider = provider
         submenu.autoenablesItems = false
         submenu.minimumWidth = width
         submenu.delegate = self

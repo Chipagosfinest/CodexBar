@@ -47,7 +47,7 @@ struct OverviewProviderFlyoutTests {
             account: fetcher.loadAccountInfo(),
             updater: DisabledUpdaterController(),
             preferencesSelection: PreferencesSelection(),
-            statusBar: NSStatusBar())
+            statusBar: testStatusBar())
     }
 
     /// The flyout is how detail opens, and it must not move anything in the menu it came from.
@@ -77,6 +77,44 @@ struct OverviewProviderFlyoutTests {
         #expect(flyout.items.first?.view != nil)
         #expect(!flyout.items.contains { $0.title == L("Quit") })
         #expect(menu.items.count == parentItems)
+    }
+
+    @Test
+    func `a reopened flyout rebuilds only when its provider's data changed`() throws {
+        let wasEnabled = StatusItemController.menuCardRenderingEnabled
+        StatusItemController.menuCardRenderingEnabled = true
+        defer { StatusItemController.menuCardRenderingEnabled = wasEnabled }
+        let controller = self.controller(layout: .compact)
+        defer { controller.releaseStatusItemsForTesting() }
+        /// No reset date, so nothing in the card ticks with the clock between opens.
+        func publish(_ secondary: RateWindow?) {
+            controller.store._setSnapshotForTesting(
+                UsageSnapshot(
+                    primary: RateWindow(usedPercent: 40, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
+                    secondary: secondary,
+                    updatedAt: Date(timeIntervalSince1970: 1_800_000_000)),
+                provider: .claude)
+        }
+        publish(nil)
+        let menu = controller.makeMenu()
+        controller.mergedMenu = menu
+        controller.populateMenu(menu, provider: nil)
+        let row = try #require(menu.items.first { ($0.representedObject as? String) == "overviewRow-claude" })
+        let flyout = try #require(row.submenu)
+        func reopen() throws -> NSView {
+            controller.menuWillOpen(flyout)
+            defer { controller.menuDidClose(flyout) }
+            return try #require(flyout.items.first?.view)
+        }
+        _ = try reopen()
+        let settled = try reopen()
+        #expect(try reopen() === settled)
+
+        // A new window fails the live monitor's layout check, so only this rebuild can show it.
+        publish(RateWindow(usedPercent: 20, windowMinutes: 10080, resetsAt: nil, resetDescription: nil))
+        let refreshed = try reopen()
+        #expect(refreshed !== settled)
+        #expect(flyout.items.contains { $0.action == #selector(StatusItemController.selectOverviewProvider(_:)) })
     }
 
     @Test
