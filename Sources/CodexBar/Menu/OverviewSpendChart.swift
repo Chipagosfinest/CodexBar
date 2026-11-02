@@ -21,6 +21,7 @@ enum OverviewSpendPalette {
 
     /// Brand hues crowd: four of the common providers are orange-red and two are the same violet. These stay as close
     /// to the brand as the set allows.
+    /// Provider-specific by design: hand-tuned hues keep crowded brand colours apart; the rest derive from branding.
     private static let anchors: [UsageProvider: Anchor] = [
         .claude: Anchor(hue: 33, chroma: 0.11, lightnessOffset: 0.04),
         .codex: Anchor(hue: 200, chroma: 0.105, lightnessOffset: -0.04),
@@ -147,21 +148,22 @@ struct OverviewDailySpend: Equatable {
     var legend: [LegendEntry] = []
 
     /// Providers with spend, largest first. This order also stacks every bar, so a provider keeps its place all month.
-    static func legend(rows: [SpendDashboardModel.DailyProviderRow]) -> [LegendEntry] {
+    static func legend(totals costs: [(provider: UsageProvider, cost: Double)]) -> [LegendEntry] {
         var totals: [UsageProvider: Double] = [:]
-        var names: [UsageProvider: String] = [:]
-        for row in rows {
-            guard let cost = row.totalCost, cost > 0, cost.isFinite else { continue }
-            totals[row.provider, default: 0] += cost
-            names[row.provider] = row.displayName
+        for (provider, cost) in costs where cost > 0 && cost.isFinite {
+            totals[provider, default: 0] += cost
         }
         let total = totals.values.reduce(0, +)
         guard total > 0 else { return [] }
         let sorted = totals.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
         let foldsTail = sorted.count > self.maxSeries
         let kept = foldsTail ? Array(sorted.prefix(self.maxSeries - 1)) : sorted
+        // An entry can merge several accounts, so it takes the provider's name rather than any one account's.
         var entries = kept.map {
-            LegendEntry(provider: $0.key, name: names[$0.key] ?? $0.key.rawValue, share: $0.value / total)
+            LegendEntry(
+                provider: $0.key,
+                name: ProviderDescriptorRegistry.descriptor(for: $0.key).metadata.displayName,
+                share: $0.value / total)
         }
         if foldsTail {
             let otherShare = sorted.dropFirst(kept.count).map(\.value).reduce(0, +) / total

@@ -74,11 +74,8 @@ struct OverviewSpendChartTests {
 
     @Test
     func `color follows the provider and never its rank`() {
-        let first = OverviewDailySpend.legend(rows: [
-            Self.row(.claude, cost: 10),
-            Self.row(.codex, cost: 5),
-        ])
-        let second = OverviewDailySpend.legend(rows: [Self.row(.codex, cost: 5)])
+        let first = OverviewDailySpend.legend(totals: [(.claude, 10), (.codex, 5)])
+        let second = OverviewDailySpend.legend(totals: [(.codex, 5)])
         #expect(first.map(\.provider) == [.claude, .codex])
         #expect(second.map(\.provider) == [.codex])
         #expect(
@@ -162,11 +159,12 @@ struct OverviewSpendChartTests {
             .claude, .codex, .cursor, .gemini, .copilot, .factory, .windsurf, .kimi, .grok,
         ]
         let rows = providers.enumerated().map { Self.row($0.element, cost: Double(20 - $0.offset)) }
-        let eight = OverviewDailySpend.legend(rows: Array(rows.prefix(8)))
+        let totals = rows.compactMap { row in row.totalCost.map { (row.provider, $0) } }
+        let eight = OverviewDailySpend.legend(totals: Array(totals.prefix(8)))
         #expect(eight.count == 8)
         #expect(eight.allSatisfy { $0.provider != nil })
 
-        let nine = OverviewDailySpend.legend(rows: rows)
+        let nine = OverviewDailySpend.legend(totals: totals)
         #expect(nine.count == 8)
         #expect(nine.last?.provider == nil)
         #expect(abs(nine.map(\.share).reduce(0, +) - 1) < 0.000_001)
@@ -178,7 +176,7 @@ struct OverviewSpendChartTests {
 
     @Test
     func `providers without spend stay out of the legend`() {
-        let legend = OverviewDailySpend.legend(rows: [Self.row(.claude, cost: 4), Self.row(.copilot, cost: 0)])
+        let legend = OverviewDailySpend.legend(totals: [(.claude, 4), (.copilot, 0)])
         #expect(legend.map(\.provider) == [.claude])
     }
 
@@ -199,6 +197,130 @@ struct OverviewSpendChartTests {
         #expect(daily.share(of: legend[1], pointID: nil) == 0.1)
         #expect(daily.share(of: legend[1], pointID: "d") == 0.75)
         #expect(daily.share(of: legend[1], pointID: "missing") == 0)
+    }
+
+    @Test
+    func `merged accounts take the provider name in the legend`() {
+        let legend = OverviewDailySpend.legend(totals: [(.codex, 3), (.codex, 7)])
+        #expect(legend.map(\.name) == [ProviderDescriptorRegistry.descriptor(for: .codex).metadata.displayName])
+        #expect(legend.first?.share == 1)
+    }
+
+    // MARK: - Real dashboard model
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static func entry(
+        daysAgo: Int,
+        cost: Double,
+        now: Date,
+        calendar: Calendar,
+        unpriced: Int? = nil) throws -> CostUsageDailyReport.Entry
+    {
+        let day = try #require(calendar.date(byAdding: .day, value: -daysAgo, to: now))
+        return CostUsageDailyReport.Entry(
+            date: Self.dayFormatter.string(from: day),
+            inputTokens: 5,
+            outputTokens: 5,
+            totalTokens: 10,
+            costUSD: cost,
+            modelsUsed: nil,
+            modelBreakdowns: nil,
+            unpricedRequestCount: unpriced)
+    }
+
+    private static func dashboard(
+        _ inputs: [(UsageProvider, [CostUsageDailyReport.Entry], Int?)],
+        requestedDays: Int,
+        reportingPeriod: CostReportingPeriod,
+        now: Date,
+        calendar: Calendar) -> SpendDashboardModel
+    {
+        SpendDashboardModel.build(
+            inputs: inputs.map { provider, entries, coveredDays in
+                .init(
+                    provider: provider,
+                    displayName: provider.rawValue,
+                    snapshot: CostUsageTokenSnapshot(
+                        sessionTokens: nil,
+                        sessionCostUSD: nil,
+                        last30DaysTokens: nil,
+                        last30DaysCostUSD: nil,
+                        historyDays: coveredDays ?? 30,
+                        daily: entries,
+                        updatedAt: now))
+            },
+            requestedDays: requestedDays,
+            reportingPeriod: reportingPeriod,
+            now: now,
+            calendar: calendar,
+            preferredCurrencyCode: "USD")
+    }
+
+    @Test
+    @MainActor
+    func `the chart ends on the last reporting day and not the day after`() throws {
+        let calendar = Calendar.current
+        let now = Date()
+        let model = try Self.dashboard(
+            [(.claude, [
+                Self.entry(daysAgo: 0, cost: 4, now: now, calendar: calendar),
+                Self.entry(daysAgo: 6, cost: 2, now: now, calendar: calendar),
+            ], nil)],
+            requestedDays: 7,
+            reportingPeriod: .rolling(days: 7),
+            now: now,
+            calendar: calendar)
+        let daily = try #require(OverviewDailySpend.make(model: model))
+        #expect(daily.points.count == 7)
+        #expect(daily.points.first?.value == 2)
+        #expect(daily.points.last?.value == 4)
+        #expect(daily.legend.map(\.provider) == [.claude])
+        #expect(daily.todayText.contains("4"))
+    }
+
+    @Test
+    @MainActor
+    func `range shares come from full window totals when coverage differs`() throws {
+        let calendar = Calendar.current
+        let now = Date()
+        let model = try Self.dashboard(
+            [
+                (.claude, [Self.entry(daysAgo: 20, cost: 40, now: now, calendar: calendar)], nil),
+                (.codex, [Self.entry(daysAgo: 0, cost: 10, now: now, calendar: calendar)], 7),
+            ],
+            requestedDays: 30,
+            reportingPeriod: .rolling(days: 30),
+            now: now,
+            calendar: calendar)
+        let daily = try #require(OverviewDailySpend.make(model: model))
+        let shares = Dictionary(uniqueKeysWithValues: daily.legend.compactMap { entry in
+            entry.provider.map { ($0, entry.share) }
+        })
+        #expect(shares[.claude] == 0.8)
+        #expect(shares[.codex] == 0.2)
+    }
+
+    @Test
+    @MainActor
+    func `a partial day keeps its marker in the readouts`() throws {
+        let calendar = Calendar.current
+        let now = Date()
+        let model = try Self.dashboard(
+            [(.claude, [Self.entry(daysAgo: 0, cost: 3, now: now, calendar: calendar, unpriced: 2)], nil)],
+            requestedDays: 7,
+            reportingPeriod: .rolling(days: 7),
+            now: now,
+            calendar: calendar)
+        let daily = try #require(OverviewDailySpend.make(model: model))
+        #expect(daily.todayText.contains("~"))
+        #expect(daily.points.last?.hoverSummary?.contains("~") == true)
     }
 
     @Test

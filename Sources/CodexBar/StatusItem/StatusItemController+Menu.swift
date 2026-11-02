@@ -572,7 +572,7 @@ extension StatusItemController {
                 providerCount: spendProviderCount,
                 knownCostProviderCount: knownCounts.cost,
                 knownTokenProviderCount: knownCounts.tokens)
-            let daily = self.overviewDailySpend(model: spendModel)
+            let daily = OverviewDailySpend.make(model: spendModel)
             let summaryItem = self.makeMenuCardItem(
                 OverviewSpendSummaryCardView(
                     summary: spendSummary,

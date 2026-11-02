@@ -2,30 +2,31 @@ import AppKit
 import CodexBarCore
 import SwiftUI
 
-extension StatusItemController {
+extension OverviewDailySpend {
     /// One bar per day of the range, across providers. Single currency only: spend cannot be summed across them.
-    func overviewDailySpend(model: SpendDashboardModel) -> OverviewDailySpend? {
+    static func make(model: SpendDashboardModel) -> OverviewDailySpend? {
         guard model.groups.count == 1, let group = model.groups.first, !group.dailySummaries.isEmpty else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = group.timeZone
         let summaries = Dictionary(
             group.dailySummaries.map { (calendar.startOfDay(for: $0.day), $0) },
             uniquingKeysWith: { first, _ in first })
-        let last = max(
-            calendar.startOfDay(for: group.chartDomain.upperBound),
-            summaries.keys.max() ?? group.chartDomain.upperBound)
+        // The domain ends at the midnight after the reporting period, which is not a day the period includes.
+        let last = calendar.startOfDay(for: group.chartDomain.upperBound.addingTimeInterval(-1))
         guard let first = calendar.date(byAdding: .day, value: 1 - model.requestedDays, to: last) else { return nil }
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
         formatter.timeZone = group.timeZone
-        let inRange = summaries.filter { $0.key >= first && $0.key <= last }.values
-        let legend = OverviewDailySpend.legend(rows: inRange.flatMap(\.providers))
+        // Daily summaries cover only days every provider can report; the headline uses each full window.
+        let legend = OverviewDailySpend.legend(
+            totals: group.providers.compactMap { row in row.totalCost.map { (row.provider, $0) } })
         var points: [MenuUsageBarPoint] = []
         var stacks: [String: [OverviewDailySpend.Segment]] = [:]
         var day = first
         while day <= last {
             let cost = summaries[day]?.totalCost
-            let valueText = cost.map { UsageFormatter.currencyString($0, currencyCode: group.currencyCode) }
+            let valueText = cost.flatMap { _ in summaries[day] }
+                .map { spendDashboardLedgerCostText($0, currencyCode: group.currencyCode) }
             let summary = "\(formatter.string(from: day)): \(valueText ?? L("Unknown"))"
             let id = "\(day.timeIntervalSince1970)"
             let rows = summaries[day]?.providers ?? []
@@ -42,8 +43,8 @@ extension StatusItemController {
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
-        let today = summaries[calendar.startOfDay(for: Date())]?.totalCost
-        let todayCost = today.map { UsageFormatter.currencyString($0, currencyCode: group.currencyCode) } ?? "—"
+        let todayCost = summaries[calendar.startOfDay(for: Date())]
+            .map { spendDashboardLedgerCostText($0, currencyCode: group.currencyCode) } ?? "—"
         return OverviewDailySpend(
             points: points,
             todayText: "\(L("Today")) \(todayCost)",
