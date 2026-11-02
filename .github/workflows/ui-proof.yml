@@ -1,16 +1,16 @@
 name: UI proof
 on:
   push:
-    branches: [proof/ui-lane]
+    branches: [proof/cs2006-4902]
     paths-ignore: [proofkit/packages.txt, .github/workflows/ui-package.yml]
 permissions:
   contents: read
   actions: read
 env:
-  PROOF_PR: "4889"
-  PROOF_SHA: 2e2b001f0da8a1ca606db141f53b4e8188a98359
-  PROOF_SCENARIO: s4889.py
-  PACKAGE_RUN: "41364828152"
+  PROOF_PR: "4902"
+  PROOF_SHA: 80d210eceab293ef7d9c836956b0773e574b7a2f
+  PROOF_SCENARIO: d4902.py
+  PACKAGE_RUN: ""
 jobs:
   package:
     runs-on: macos-26
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: env.PACKAGE_RUN == ''
         with:
-          repository: steipete/CodexBar
+          repository: Chipagosfinest/CodexBar
           ref: ${{ env.PROOF_SHA }}
           path: product
           persist-credentials: false
