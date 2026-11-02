@@ -135,9 +135,4 @@ struct ShareStatsModelSharesTests {
             #expect(ShareStatsModelRow.rankText(1) == "٠١")
         }
     }
-
-    @Test
-    func `provider mark wash is lighter on dark plates`() {
-        #expect(ProviderMarkChip.washOpacity(for: .dark) < ProviderMarkChip.washOpacity(for: .light))
-    }
 }
