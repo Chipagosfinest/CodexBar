@@ -4,6 +4,11 @@ import Foundation
 /// Per-model breakdown aggregation and the completeness policy that decides whether
 /// model rows are trustworthy enough to display, rank, or retain as a partial view.
 extension SpendDashboardModel {
+    enum ModelHistoryCompleteness: Equatable, Sendable {
+        case complete
+        case incomplete
+    }
+
     private struct ModelKey: Hashable {
         let provider: UsageProvider
         let modelName: String
@@ -27,6 +32,11 @@ extension SpendDashboardModel {
         let rows: [ModelRow]
         let completeness: ModelHistoryCompleteness
         let tokenAttributionCompleteness: ModelHistoryCompleteness
+
+        func tokenCompleteness(retained: Int, scoped: [InputSummary]) -> ModelHistoryCompleteness {
+            retained == scoped.count && self.tokenAttributionCompleteness == .complete &&
+                !scoped.contains(where: \.historyScanIsPartial) ? .complete : .incomplete
+        }
     }
 
     static func modelSummary(summaries: [InputSummary]) -> ModelSummary {

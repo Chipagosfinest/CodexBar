@@ -253,11 +253,6 @@ struct SpendDashboardModel: Equatable, Sendable {
         }
     }
 
-    enum ModelHistoryCompleteness: Equatable, Sendable {
-        case complete
-        case incomplete
-    }
-
     struct CurrencyGroup: Identifiable, Equatable, Sendable {
         let currencyCode: String
         let providers: [ProviderRow]
@@ -635,11 +630,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             modelSummary.completeness == .complete && !scopedSummaries.contains(where: \.historyScanIsPartial)
             ? ModelHistoryCompleteness.complete
             : ModelHistoryCompleteness.incomplete
-        let modelTokenAttributionCompleteness = modelSummaries.count == scopedSummaries.count &&
-            modelSummary.tokenAttributionCompleteness == .complete &&
-            !scopedSummaries.contains(where: \.historyScanIsPartial)
-            ? ModelHistoryCompleteness.complete
-            : ModelHistoryCompleteness.incomplete
+        let tokenCompleteness = modelSummary.tokenCompleteness(retained: modelSummaries.count, scoped: scopedSummaries)
         let dailyPoints = Self.dailyPoints(summaries: summaries)
         var tokenMix = CostUsageTokenMix()
         var coverage = CostUsageCoverageAccumulator()
@@ -710,7 +701,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             coveredDayCount: Self.dayCount(in: Self.commonCoverageInterval(summaries: summaries), calendar: calendar),
             chartDomain: Self.chartDomain(bounds: bounds, calendar: calendar),
             modelHistoryCompleteness: modelHistoryCompleteness,
-            modelTokenAttributionCompleteness: modelTokenAttributionCompleteness,
+            modelTokenAttributionCompleteness: tokenCompleteness,
             incompleteModelProviders: incompleteModelProviders,
             tokenMix: tokenMix,
             coverageAccumulator: coverage,
