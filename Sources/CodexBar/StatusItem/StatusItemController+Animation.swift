@@ -1221,9 +1221,7 @@ extension StatusItemController {
             if let provider = instanceID.firstPartyProvider { return self.isEnabled(provider) }
             return allowsPlugins && localEnabled.contains(instanceID)
         }
-        if self.settings.unifiedIconSource == .highestUsage || self.settings.unifiedIconSource == .allProviders,
-           self.shouldMergeIcons
-        {
+        if self.settings.unifiedIconSource.readsOverviewProviders, self.shouldMergeIcons {
             let candidates = overview.compactMap(\.firstPartyProvider)
             if let highest = self.store.providerWithHighestUsage(
                 candidateProviders: candidates,

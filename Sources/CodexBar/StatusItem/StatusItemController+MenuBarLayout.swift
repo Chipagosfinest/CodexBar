@@ -143,22 +143,45 @@ extension StatusItemController {
     func menuBarUsageTotal(now: Date = .init()) -> MenuBarUsageTotal? {
         let entries = (self.usageTotalProvidersIfActive() ?? []).compactMap { provider -> MenuBarUsageTotal.Entry? in
             let source = self.menuBarUsageSource(for: provider)
-            guard self.isEnabled(provider) || source.isFleet,
-                  let snapshot = source.snapshot,
-                  case let data = self.menuBarLayoutRenderData(
-                      provider: provider,
-                      snapshot: snapshot,
-                      warningFlash: false,
-                      now: now),
-                  let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: data)
+            guard self.isEnabled(provider) || source.isFleet, let snapshot = source.snapshot else { return nil }
+            let data = self.menuBarLayoutRenderData(
+                provider: provider,
+                snapshot: snapshot,
+                warningFlash: false,
+                now: now)
+            let measured = MenuBarUsageTotal.measuredWindows(snapshot: snapshot)
+            guard let remaining = MenuBarUsageTotal.tightestRemainingPercent(data: data, measured: measured)
             else { return nil }
             return MenuBarUsageTotal.Entry(
                 provider: provider,
                 remainingPercent: remaining,
                 isStale: self.menuBarIsStale(for: provider),
-                runsOutMinutes: data.metrics.runsOutMinutes)
+                runsOutMinutes: source.isFleet || data.automaticText != nil
+                    ? nil
+                    : self.earliestRunsOutMinutes(provider: provider, snapshot: snapshot, measured: measured, now: now))
         }
         return MenuBarUsageTotal(entries: entries)
+    }
+
+    /// The layout metric follows `weekly ?? automatic`, so a session about to run out needs its own forecast here.
+    private func earliestRunsOutMinutes(
+        provider: UsageProvider,
+        snapshot: UsageSnapshot,
+        measured: [RateWindow],
+        now: Date) -> Int?
+    {
+        let layout = self.menuBarLayoutWindows(provider: provider, snapshot: snapshot, now: now)
+        let lanes = [layout.session, layout.weekly].compactMap(\.self).filter { !$0.isSyntheticPlaceholder }
+        return (measured + lanes)
+            .compactMap {
+                self.store.weeklyPace(
+                    provider: provider,
+                    window: $0,
+                    dataConfidence: snapshot.dataConfidence,
+                    now: now)?.etaSeconds
+            }
+            .min()
+            .map { Int(($0 / 60).rounded()) }
     }
 
     /// Returns whether the status item already showed this reading.

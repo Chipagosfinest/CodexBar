@@ -136,6 +136,18 @@ struct MenuBarUsageTotalTests {
     }
 
     @Test
+    func `a measured quota outside the semantic lanes can still be the tightest`() {
+        // Cursor-shaped: Auto is the weekly lane while Total only exists as a raw window.
+        let data = Self.data(session: nil, weekly: 30)
+        let total = Self.window(used: 95)
+        #expect(MenuBarUsageTotal.tightestRemainingPercent(data: data) == 70)
+        #expect(MenuBarUsageTotal.tightestRemainingPercent(data: data, measured: [total]) == 5)
+
+        let balance = Self.data(session: nil, automatic: 99, automaticText: "$4.20")
+        #expect(MenuBarUsageTotal.tightestRemainingPercent(data: balance, measured: []) == nil)
+    }
+
+    @Test
     func `balance backed lanes are not quotas`() {
         // Their automatic percent is meaningless, which is why the existing bar token refuses to draw it.
         let balance = Self.data(session: nil, automatic: 99, automaticText: "$4.20")
@@ -292,6 +304,52 @@ struct MenuBarUsageTotalTests {
             #expect(button.accessibilityTitle()?.contains("near limit") != true)
             #expect(button.attributedTitle.containsAttachments == false)
         }
+    }
+
+    @Test
+    func `a session forecast warns even when the weekly window would last`() throws {
+        let settings = testSettingsStore(suiteName: "MenuBarUsageTotalTests-session-forecast")
+        settings.statusChecksEnabled = false
+        settings.refreshFrequency = .manual
+        settings.mergeIcons = true
+        settings.unifiedIconSource = .allProviders
+        try settings.setProviderEnabled(
+            provider: .claude,
+            metadata: #require(ProviderRegistry.shared.metadata[.claude]),
+            enabled: true)
+        let fetcher = UsageFetcher()
+        let store = UsageStore(
+            fetcher: fetcher,
+            browserDetection: BrowserDetection(cacheTTL: 0),
+            settings: settings)
+        let now = Date()
+        // One hour in, 60% used: 40 minutes left. The weekly window, used by the layout metric, has about 16 hours.
+        store._setSnapshotForTesting(
+            UsageSnapshot(
+                primary: RateWindow(
+                    usedPercent: 60,
+                    windowMinutes: 300,
+                    resetsAt: now.addingTimeInterval(4 * 3600),
+                    resetDescription: nil),
+                secondary: RateWindow(
+                    usedPercent: 60,
+                    windowMinutes: 10080,
+                    resetsAt: now.addingTimeInterval(6 * 86400),
+                    resetDescription: nil),
+                updatedAt: now),
+            provider: .claude)
+        let controller = StatusItemController(
+            store: store,
+            settings: settings,
+            account: fetcher.loadAccountInfo(),
+            updater: DisabledUpdaterController(),
+            preferencesSelection: PreferencesSelection(),
+            statusBar: .system)
+        defer { controller.releaseStatusItemsForTesting() }
+
+        let total = try #require(controller.menuBarUsageTotal(now: now))
+        #expect(total.nearLimit.map(\.provider) == [.claude])
+        #expect(total.nearLimit.first?.remainingPercent == 40)
     }
 
     @Test

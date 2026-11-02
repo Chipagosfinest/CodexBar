@@ -174,8 +174,7 @@ extension StatusItemController {
             return true
         }
         guard self.stackedMergeIconProvidersIfActive() == nil,
-              self.shouldMergeIcons,
-              self.settings.unifiedIconSource == .highestUsage || self.settings.unifiedIconSource == .allProviders
+              self.shouldMergeIcons, self.settings.unifiedIconSource.readsOverviewProviders
         else {
             return false
         }

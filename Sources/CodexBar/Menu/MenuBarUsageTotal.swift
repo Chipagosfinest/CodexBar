@@ -45,15 +45,26 @@ struct MenuBarUsageTotal: Equatable {
             .map(\.element)
     }
 
+    /// Every quota the snapshot actually measured. Semantic lanes can omit one (Cursor's Total), and a named window
+    /// with unknown usage carries a placeholder percent.
+    static func measuredWindows(snapshot: UsageSnapshot) -> [RateWindow] {
+        let named = snapshot.extraRateWindows?.filter(\.usageKnown).map(\.window) ?? []
+        return ([snapshot.primary, snapshot.secondary, snapshot.tertiary].compactMap(\.self) + named)
+            .filter { !$0.isSyntheticPlaceholder }
+    }
+
     /// The limit that stops a provider next. A balance-backed automatic lane has no meaningful percent, so a provider
-    /// with only that lane reports no quota at all.
+    /// with only that lane reports no quota at all, and its raw windows are not quotas either.
     @MainActor
-    static func tightestRemainingPercent(data: MenuBarLayoutRenderData) -> Double? {
+    static func tightestRemainingPercent(data: MenuBarLayoutRenderData, measured: [RateWindow] = []) -> Double? {
         var windows: [PercentWindow] = [.session, .weekly, .scopedWeekly]
+        var remaining = measured.map(\.remainingPercent)
         if data.automaticText == nil {
             windows.append(.automatic)
+        } else {
+            remaining = []
         }
-        return windows.compactMap { MenuBarLayoutRenderer.window($0, data: data)?.remainingPercent }.min()
+        return (windows.compactMap { MenuBarLayoutRenderer.window($0, data: data)?.remainingPercent } + remaining).min()
     }
 }
 
