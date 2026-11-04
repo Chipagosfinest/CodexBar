@@ -297,10 +297,7 @@ extension StatusItemController {
         case Self.statusComponentsID:
             .text(identity.provider.map(self.statusComponentsRenderSignature(for:)) ?? "missing-provider")
         case Self.overviewProviderDetailID:
-            .text(identity.provider.map {
-                String(describing: self.store.menuCardModel(for: $0))
-                    + String(describing: self.store.storageFootprintText(for: $0))
-            } ?? "missing-provider")
+            .text(identity.provider.map { self.overviewProviderDetailRenderSignature(for: $0) } ?? "missing-provider")
         default:
             .text("unknown")
         }
@@ -347,6 +344,15 @@ extension StatusItemController {
             snapshot?.secondary == nil ? "0" : "1",
             snapshot?.tertiary == nil ? "0" : "1",
         ].joined(separator: "|")
+    }
+
+    /// The flyout shows the whole card, so any change to its model is a change to what it should show. The model is
+    /// read at the start of the minute because a running window's pace moves with the clock: at the current instant,
+    /// every reopen would look like new data.
+    func overviewProviderDetailRenderSignature(for provider: UsageProvider, now: Date = Date()) -> String {
+        let minute = Date(timeIntervalSince1970: (now.timeIntervalSince1970 / 60).rounded(.down) * 60)
+        return String(describing: self.store.menuCardModel(for: provider, now: minute))
+            + String(describing: self.store.storageFootprintText(for: provider))
     }
 
     func statusComponentsRenderSignature(for provider: UsageProvider) -> String {

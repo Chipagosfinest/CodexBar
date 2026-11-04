@@ -125,6 +125,8 @@ struct OverviewProviderFlyoutTests {
         let controller = self.controller(layout: .compact)
         defer { controller.releaseStatusItemsForTesting() }
         controller.settings.providerStorageFootprintsEnabled = true
+        // No reset date, so a minute rolling over between opens cannot rebuild the flyout.
+        self.publishNewClaudeData(to: controller)
         func publish(_ bytes: Int64) {
             controller.store.providerStorageFootprints[UsageProvider.claude.instanceID] = ProviderStorageFootprint(
                 provider: .claude,
@@ -153,6 +155,22 @@ struct OverviewProviderFlyoutTests {
         publish(1000)
         #expect(controller.store.storageFootprintText(for: .claude) != originalText)
         #expect(try reopen() !== settled)
+    }
+
+    /// The default snapshot's reset date is ahead of the clock, so its off-pace session has a pace that never rests.
+    @Test
+    func `a running window's pace changes the flyout signature at most once a minute`() {
+        let controller = self.controller(layout: .compact)
+        defer { controller.releaseStatusItemsForTesting() }
+        let minute = (Date().timeIntervalSince1970 / 60).rounded(.down) * 60
+        func signature(secondsIn seconds: TimeInterval) -> String {
+            controller.overviewProviderDetailRenderSignature(
+                for: .claude,
+                now: Date(timeIntervalSince1970: minute + seconds))
+        }
+
+        #expect(signature(secondsIn: 1) == signature(secondsIn: 59))
+        #expect(signature(secondsIn: 1) != signature(secondsIn: 61))
     }
 
     @Test
