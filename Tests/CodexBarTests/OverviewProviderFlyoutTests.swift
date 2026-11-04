@@ -118,6 +118,44 @@ struct OverviewProviderFlyoutTests {
     }
 
     @Test
+    func `a storage-only change rebuilds the reopened flyout`() throws {
+        let wasEnabled = StatusItemController.menuCardRenderingEnabled
+        StatusItemController.menuCardRenderingEnabled = true
+        defer { StatusItemController.menuCardRenderingEnabled = wasEnabled }
+        let controller = self.controller(layout: .compact)
+        defer { controller.releaseStatusItemsForTesting() }
+        controller.settings.providerStorageFootprintsEnabled = true
+        func publish(_ bytes: Int64) {
+            controller.store.providerStorageFootprints[UsageProvider.claude.instanceID] = ProviderStorageFootprint(
+                provider: .claude,
+                totalBytes: bytes,
+                paths: ["/synthetic"],
+                missingPaths: [],
+                unreadablePaths: [],
+                components: [],
+                updatedAt: Date(timeIntervalSince1970: 0))
+        }
+        publish(10)
+        let menu = controller.makeMenu()
+        controller.mergedMenu = menu
+        controller.populateMenu(menu, provider: nil)
+        let row = try #require(menu.items.first { ($0.representedObject as? String) == "overviewRow-claude" })
+        let flyout = try #require(row.submenu)
+        func reopen() throws -> NSView {
+            controller.menuWillOpen(flyout)
+            defer { controller.menuDidClose(flyout) }
+            return try #require(flyout.items.first?.view)
+        }
+        _ = try reopen()
+        let settled = try reopen()
+        #expect(try reopen() === settled)
+        let originalText = controller.store.storageFootprintText(for: .claude)
+        publish(1000)
+        #expect(controller.store.storageFootprintText(for: .claude) != originalText)
+        #expect(try reopen() !== settled)
+    }
+
+    @Test
     func `show details in the flyout opens the provider tab from the parent menu`() throws {
         let wasEnabled = StatusItemController.menuCardRenderingEnabled
         StatusItemController.menuCardRenderingEnabled = true

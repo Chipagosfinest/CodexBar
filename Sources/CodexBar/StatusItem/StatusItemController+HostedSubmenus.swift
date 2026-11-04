@@ -297,8 +297,10 @@ extension StatusItemController {
         case Self.statusComponentsID:
             .text(identity.provider.map(self.statusComponentsRenderSignature(for:)) ?? "missing-provider")
         case Self.overviewProviderDetailID:
-            // The flyout shows the whole card, so any change to its model is a change to what it should show.
-            .text(identity.provider.map { String(describing: self.store.menuCardModel(for: $0)) } ?? "missing-provider")
+            .text(identity.provider.map {
+                String(describing: self.store.menuCardModel(for: $0))
+                    + String(describing: self.store.storageFootprintText(for: $0))
+            } ?? "missing-provider")
         default:
             .text("unknown")
         }
