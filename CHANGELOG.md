@@ -5,6 +5,8 @@
 ### Changed
 
 - Dropdown: Overview's 30-day spend chart stacks each day by provider, in a hue anchored to that provider's brand, with model effort as lightness inside the hue. A legend with official logos shows each provider's share; hovering a day shows that day. Past eight providers, the smallest fold into Other.
+- Menu: use tabular digits for usage and cost values to reduce movement when equal-length numbers change (#4884). Thanks @Chipagosfinest!
+
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
 
