@@ -5,6 +5,7 @@
 ### Changed
 
 - Dropdown: hovering a row in the compact Overview opens the provider's full card in a flyout beside the menu, with its chart one level further in. A click still opens the provider's tab, and the parent menu does not move.
+- Menu: dim retained quota and Code Review bars after their own refresh failures, while keeping successful fallback readings and separate credit/cost sections in their normal colors (#4883). Thanks @Chipagosfinest!
 - Menu: use tabular digits for usage and cost values to reduce movement when equal-length numbers change (#4884). Thanks @Chipagosfinest!
 
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
