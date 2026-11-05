@@ -2,14 +2,12 @@
 
 ## 0.83.1 — Unreleased
 
-### Added
-
-- Usage & Spend: add a Models lens that ranks models across providers by estimated spend, falling back to token shares only within one provider and withholding shares when model history is partial (#4889).
 ### Changed
 
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
 
+- Usage & Spend: add a Models lens that ranks models across providers by estimated spend, falling back to token shares only within one provider and withholding shares when model history is partial (#4889).
 - Settings: find panes by title alongside provider names in sidebar search, with an empty state covering both (#4875). Thanks @elijahfriedman!
 ### Fixed
 
