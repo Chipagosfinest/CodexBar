@@ -5,6 +5,8 @@
 ### Changed
 
 - Share card: lead with one hero figure, rank model families beside their provider marks on neutral surfaces, and export in the app's current light or dark appearance (#4888).
+- Menu: use tabular digits for usage and cost values to reduce movement when equal-length numbers change (#4884). Thanks @Chipagosfinest!
+
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
 
