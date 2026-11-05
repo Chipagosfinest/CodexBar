@@ -2,14 +2,12 @@
 
 ## 0.83.1 — Unreleased
 
-### Added
-
-- Menu bar: add an opt-in All providers (average) combined icon source that shows one average usage meter and warns with the provider's logo when one is near its limit.
 ### Changed
 
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
 
+- Menu bar: add an opt-in All providers (average) combined icon source that shows one average usage meter and warns with the provider's logo when one is near its limit.
 - Settings: find panes by title alongside provider names in sidebar search, with an empty state covering both (#4875). Thanks @elijahfriedman!
 ### Fixed
 
