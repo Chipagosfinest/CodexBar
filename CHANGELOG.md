@@ -5,6 +5,8 @@
 ### Changed
 
 - Dropdown: hovering a row in the compact Overview opens the provider's full card in a flyout beside the menu, with its chart one level further in. A click still opens the provider's tab, and the parent menu does not move.
+- Menu: use tabular digits for usage and cost values to reduce movement when equal-length numbers change (#4884). Thanks @Chipagosfinest!
+
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
 
