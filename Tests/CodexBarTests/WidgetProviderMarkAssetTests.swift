@@ -26,6 +26,17 @@ struct WidgetProviderMarkAssetTests {
     }
 
     @Test
+    func `curated marks load at a sane size rather than their 1em intrinsic size`() throws {
+        // Kimi and MiniMax ship `1em` SVGs that NSImage reads as 1x1 points.
+        for provider in Self.curatedProviders {
+            for fullColor in [false, true] {
+                let image = try #require(WidgetProviderMarkAsset.image(for: provider, fullColor: fullColor))
+                #expect(image.size == WidgetProviderMarkAsset.size, "\(provider.rawValue) fullColor=\(fullColor)")
+            }
+        }
+    }
+
+    @Test
     func `template marks stay templates so tinted widgets can mask them`() throws {
         let template = try #require(WidgetProviderMarkAsset.image(for: .gemini, fullColor: false))
         let curated = try #require(WidgetProviderMarkAsset.image(for: .claude, fullColor: true))

@@ -195,6 +195,9 @@ struct ProviderMark: View {
 /// them byte-identical); providers without a bundled mark keep their monogram.
 @MainActor
 enum WidgetProviderMarkAsset {
+    /// Same normalization as the app's `ProviderBrandIcon`: several marks (Kimi, MiniMax) are `1em`
+    /// SVGs that NSImage reads as 1x1 points, which rasterizes them into a smudge before SwiftUI scales.
+    static let size = NSSize(width: 18, height: 18)
     private static var cache: [String: NSImage] = [:]
 
     static func image(for provider: UsageProvider, fullColor: Bool) -> NSImage? {
@@ -220,6 +223,7 @@ enum WidgetProviderMarkAsset {
                 ?? bundle.url(forResource: name, withExtension: fileExtension, subdirectory: "ProviderMarks")
         }.first
         guard let url, let image = NSImage(contentsOf: url) else { return nil }
+        image.size = self.size
         image.isTemplate = isTemplate
         self.cache[name] = image
         return image
