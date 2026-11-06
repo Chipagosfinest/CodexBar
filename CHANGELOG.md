@@ -44,6 +44,7 @@
 - Plugins: reduce API refresh CPU work by reusing initialized script runtimes while preserving concurrent account fetches.
 - Menu: dim retained quota and Code Review bars after their own refresh failures, while keeping successful fallback readings and separate credit/cost sections in their normal colors (#4883). Thanks @Chipagosfinest!
 - Menu: use tabular digits for usage and cost values to reduce movement when equal-length numbers change (#4884). Thanks @Chipagosfinest!
+- Dropdown: Overview's compact layout is now the default: one line per provider (logo, tightest limit, bar, percent, reset), most urgent first, and a click opens its tab. Row height no longer depends on quota windows or errors, a signed-out provider gets one red row instead of disappearing, and up to 12 providers appear. Detailed stays in Settings.
 
 - Settings: use native popup selectors while keeping imported custom choices visible (#4895). Thanks @elijahfriedman!
 ### Added
