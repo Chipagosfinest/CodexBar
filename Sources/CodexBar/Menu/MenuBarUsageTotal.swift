@@ -146,8 +146,8 @@ extension MenuBarLayoutRenderer {
             fill: total.map { display($0.averageRemainingPercent) } ?? 0,
             logo: warning == nil ? nil : logo,
             text: neutralText,
-            font: font,
-            alpha: total?.isStale == true ? Self.usageTotalStaleAlpha : 1)
+            alpha: total?.isStale == true ? Self.usageTotalStaleAlpha : 1,
+            options: options)
         let accessibilityLabel = Self.usageTotalAccessibilityLabel(total, showUsed: options.showUsed)
 
         let title = NSMutableAttributedString()
@@ -163,14 +163,13 @@ extension MenuBarLayoutRenderer {
             }
             title.append(Self.usageTotalAttachment(
                 Self.usageTotalCapsule(text: Self.usageTotalPercent(display(warning.remainingPercent)), font: font),
-                font: font))
+                font: font,
+                verticalAdjustment: options.verticalAdjustment))
         }
         return MenuBarLayoutRenderedTitle(
             attributedTitle: title,
             accessibilityLabel: accessibilityLabel,
-            leadingIcon: options.highContrast
-                ? nil
-                : Self.offsetLeadingIcon(neutral, adjustment: options.verticalAdjustment))
+            leadingIcon: options.highContrast ? nil : neutral)
     }
 
     private static func usageTotalPercent(_ percent: Double) -> String {
@@ -200,10 +199,13 @@ extension MenuBarLayoutRenderer {
         fill: Double,
         logo: NSImage?,
         text: String?,
-        font: NSFont,
-        alpha: CGFloat)
+        alpha: CGFloat,
+        options: MenuBarLayoutRenderOptions)
         -> NSImage
     {
+        let font = NSFont.monospacedDigitSystemFont(
+            ofSize: Self.fontSize(size: options.size, isStacked: false), weight: .regular)
+        let verticalAdjustment = CGFloat(options.verticalAdjustment)
         let meter = Self.usageTotalMeterSize
         let gap = Self.usageTotalGap
         let logoSide = Self.usageTotalLogoSide
@@ -214,6 +216,10 @@ extension MenuBarLayoutRenderer {
         let width = meter.width + (logo == nil ? 0 : gap + logoSide) + (label == nil ? 0 : gap + labelWidth)
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             let context = NSGraphicsContext.current?.cgContext
+            // This image already fills the 22 pt canvas; shift its content instead of adding padding.
+            context?.saveGState()
+            defer { context?.restoreGState() }
+            context?.translateBy(x: 0, y: verticalAdjustment)
             context?.setAlpha(alpha)
             context?.beginTransparencyLayer(auxiliaryInfo: nil)
             defer { context?.endTransparencyLayer() }
@@ -263,14 +269,32 @@ extension MenuBarLayoutRenderer {
         return image
     }
 
-    private static func usageTotalAttachment(_ image: NSImage, font: NSFont) -> NSAttributedString {
+    private static func usageTotalAttachment(
+        _ image: NSImage,
+        font: NSFont,
+        verticalAdjustment: Int = 0) -> NSAttributedString
+    {
+        let height = Self.usageTotalCanvasHeight
+        // Keep line metrics fixed; NSButton can otherwise recenter away part of a baseline offset.
+        let originalOrigin = ((font.capHeight - image.size.height) / 2).rounded()
+        let paddedOrigin = ((font.capHeight - height) / 2).rounded()
+        let padding = originalOrigin - paddedOrigin
+        let attachmentImage = NSImage(size: NSSize(width: image.size.width, height: height), flipped: false) { _ in
+            image.draw(in: NSRect(
+                x: 0,
+                y: padding + CGFloat(verticalAdjustment),
+                width: image.size.width,
+                height: image.size.height))
+            return true
+        }
+        attachmentImage.isTemplate = image.isTemplate
         let attachment = NSTextAttachment()
-        attachment.image = image
+        attachment.image = attachmentImage
         attachment.bounds = NSRect(
             x: 0,
-            y: ((font.capHeight - image.size.height) / 2).rounded(),
-            width: image.size.width,
-            height: image.size.height)
+            y: ((font.capHeight - attachmentImage.size.height) / 2).rounded(),
+            width: attachmentImage.size.width,
+            height: attachmentImage.size.height)
         let value = NSMutableAttributedString(attachment: attachment)
         value.addAttribute(.font, value: font, range: NSRange(location: 0, length: value.length))
         return value
