@@ -46,6 +46,7 @@ struct OverviewProviderLineTests {
             inlineUsageDashboard: nil,
             tokenUsage: nil,
             placeholder: nil,
+            showsRetainedMeasurement: error != nil,
             progressColor: .gray)
     }
 
