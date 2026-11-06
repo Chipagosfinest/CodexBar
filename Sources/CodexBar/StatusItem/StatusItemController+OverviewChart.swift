@@ -18,9 +18,14 @@ extension OverviewDailySpend {
         formatter.locale = codexBarLocalizedLocale()
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
         formatter.timeZone = group.timeZone
-        // Daily summaries cover only days every provider can report; the headline uses each full window.
+        // Daily summaries cover only days every provider can report; range shares use each full window.
+        // A provider can still contribute priced days when its full-window total is unavailable.
         let legend = OverviewDailySpend.legend(
-            totals: group.providers.compactMap { row in row.totalCost.map { (row.provider, $0) } })
+            totals: group.providers.compactMap { row in row.totalCost.map { (row.provider, $0) } },
+            dailyRows: summaries.filter { $0.key >= first && $0.key <= last }.values.flatMap(\.providers),
+            rangeSharesAvailable: group.providers.allSatisfy {
+                $0.totalCost != nil && !$0.costIsLowerBound && $0.incompleteRequestCount == 0
+            })
         var points: [MenuUsageBarPoint] = []
         var stacks: [String: [OverviewDailySpend.Segment]] = [:]
         var day = first

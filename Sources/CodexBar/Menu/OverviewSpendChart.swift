@@ -132,7 +132,7 @@ struct OverviewDailySpend: Equatable {
     struct LegendEntry: Equatable, Identifiable {
         let provider: UsageProvider?
         let name: String
-        let share: Double
+        let share: Double?
 
         var id: String {
             self.provider?.rawValue ?? "other"
@@ -147,15 +147,31 @@ struct OverviewDailySpend: Equatable {
     var stacks: [String: [Segment]] = [:]
     var legend: [LegendEntry] = []
 
-    /// Providers with spend, largest first. This order also stacks every bar, so a provider keeps its place all month.
-    static func legend(totals costs: [(provider: UsageProvider, cost: Double)]) -> [LegendEntry] {
+    /// Providers with spend, largest first. Daily-only contributors stay visible without inventing a range share.
+    /// This order also stacks every bar, so a provider keeps its place all month.
+    static func legend(
+        totals costs: [(provider: UsageProvider, cost: Double)],
+        dailyRows: [SpendDashboardModel.DailyProviderRow] = [],
+        rangeSharesAvailable: Bool = true) -> [LegendEntry]
+    {
         var totals: [UsageProvider: Double] = [:]
         for (provider, cost) in costs where cost > 0 && cost.isFinite {
             totals[provider, default: 0] += cost
         }
+        var dailyTotals: [UsageProvider: Double] = [:]
+        for row in dailyRows {
+            guard let cost = row.totalCost, cost > 0, cost.isFinite else { continue }
+            dailyTotals[row.provider, default: 0] += cost
+        }
+        var rankedTotals = totals
+        for (provider, cost) in dailyTotals where rankedTotals[provider] == nil {
+            rankedTotals[provider] = cost
+        }
+        guard !rankedTotals.isEmpty else { return [] }
         let total = totals.values.reduce(0, +)
-        guard total > 0 else { return [] }
-        let sorted = totals.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
+        let hasRangeShares = rangeSharesAvailable && total > 0 && total.isFinite &&
+            dailyTotals.keys.allSatisfy { totals[$0] != nil }
+        let sorted = rankedTotals.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
         let foldsTail = sorted.count > self.maxSeries
         let kept = foldsTail ? Array(sorted.prefix(self.maxSeries - 1)) : sorted
         // An entry can merge several accounts, so it takes the provider's name rather than any one account's.
@@ -163,10 +179,11 @@ struct OverviewDailySpend: Equatable {
             LegendEntry(
                 provider: $0.key,
                 name: ProviderDescriptorRegistry.descriptor(for: $0.key).metadata.displayName,
-                share: $0.value / total)
+                share: hasRangeShares ? totals[$0.key].map { $0 / total } : nil)
         }
         if foldsTail {
-            let otherShare = sorted.dropFirst(kept.count).map(\.value).reduce(0, +) / total
+            let otherShare = hasRangeShares
+                ? sorted.dropFirst(kept.count).compactMap { totals[$0.key] }.reduce(0, +) / total : nil
             entries.append(LegendEntry(provider: nil, name: L("Other"), share: otherShare))
         }
         return entries
@@ -235,7 +252,7 @@ struct OverviewDailySpend: Equatable {
     }
 
     /// The range's share, or that day's while one is hovered.
-    func share(of entry: LegendEntry, pointID: String?) -> Double {
+    func share(of entry: LegendEntry, pointID: String?) -> Double? {
         guard let pointID else { return entry.share }
         let segments = self.stacks[pointID] ?? []
         let total = segments.map(\.cost).reduce(0, +)
@@ -397,7 +414,9 @@ struct OverviewSpendLegend: View {
 
     private func item(_ entry: OverviewDailySpend.LegendEntry) -> some View {
         let share = self.daily.share(of: entry, pointID: self.selectedPointID)
-        let shareText = share > 0 && share < 0.01 ? "<1%" : "\(Int((share * 100).rounded()))%"
+        let shareText = share.map { share in
+            share > 0 && share < 0.01 ? "<1%" : "\(Int((share * 100).rounded()))%"
+        } ?? L("Unknown")
         return HStack(spacing: 4) {
             self.swatch(entry)
             if let provider = entry.provider {

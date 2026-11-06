@@ -163,7 +163,9 @@ struct OverviewSpendChartTests {
         let nine = OverviewDailySpend.legend(totals: totals)
         #expect(nine.count == 8)
         #expect(nine.last?.provider == nil)
-        #expect(abs(nine.map(\.share).reduce(0, +) - 1) < 0.000_001)
+        let rangeShares: [Double?] = nine.map(\.share)
+        #expect(rangeShares.allSatisfy { $0 != nil })
+        #expect(abs(rangeShares.compactMap(\.self).reduce(0, +) - 1) < 0.000_001)
 
         let segments = OverviewDailySpend.segments(rows: rows, legend: nine)
         #expect(segments.last?.provider == nil)
@@ -296,11 +298,72 @@ struct OverviewSpendChartTests {
             now: now,
             calendar: calendar)
         let daily = try #require(OverviewDailySpend.make(model: model))
-        let shares = Dictionary(uniqueKeysWithValues: daily.legend.compactMap { entry in
-            entry.provider.map { ($0, entry.share) }
-        })
-        #expect(shares[.claude] == 0.8)
-        #expect(shares[.codex] == 0.2)
+        let claude = try #require(daily.legend.first { $0.provider == .claude })
+        let codex = try #require(daily.legend.first { $0.provider == .codex })
+        let claudeShare: Double? = claude.share
+        let codexShare: Double? = codex.share
+        #expect(claudeShare == 0.8)
+        #expect(codexShare == 0.2)
+    }
+
+    @Test
+    @MainActor
+    func `a provider with unavailable range spend retains its priced daily contribution`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        let now = try #require(ISO8601DateFormatter().date(from: "2026-07-16T12:00:00Z"))
+        func entry(_ date: String, cost: Double?) -> CostUsageDailyReport.Entry {
+            CostUsageDailyReport.Entry(
+                date: date,
+                inputTokens: 5,
+                outputTokens: 5,
+                totalTokens: 10,
+                costUSD: cost,
+                modelsUsed: nil,
+                modelBreakdowns: nil)
+        }
+        let model = Self.dashboard(
+            [
+                (.claude, [entry("2026-07-15", cost: nil), entry("2026-07-16", cost: 2)], 2),
+                (.codex, [entry("2026-07-15", cost: 0), entry("2026-07-16", cost: 3)], 2),
+            ],
+            requestedDays: 2,
+            reportingPeriod: .rolling(days: 2),
+            now: now,
+            calendar: calendar)
+        let group = try #require(model.groups.first)
+        let claude = try #require(group.providers.first { $0.provider == .claude })
+        let codex = try #require(group.providers.first { $0.provider == .codex })
+        // A known day must not be promoted to a complete range total just to join the chart.
+        #expect(claude.totalCost == nil)
+        #expect(codex.totalCost == 3)
+        #expect(group.hasPartialCost)
+
+        let day = calendar.startOfDay(for: now)
+        let summary = try #require(group.dailySummaries.first { $0.day == day })
+        #expect(summary.totalCost == 5)
+        #expect(!summary.hasPartialCost)
+        let daily = try #require(OverviewDailySpend.make(model: model))
+        let pointID = "\(day.timeIntervalSince1970)"
+        #expect(daily.points.first { $0.id == pointID }?.value == 5)
+        let segments = try #require(daily.stacks[pointID])
+        #expect(segments.filter { $0.provider == .claude }.map(\.cost).reduce(0, +) == 2)
+        #expect(segments.filter { $0.provider == .codex }.map(\.cost).reduce(0, +) == 3)
+        #expect(segments.map(\.cost).reduce(0, +) == summary.totalCost)
+
+        let codexLegend = try #require(daily.legend.first { $0.provider == .codex })
+        let codexRangeShare: Double? = daily.share(of: codexLegend, pointID: nil)
+        #expect(codexRangeShare == nil)
+        let claudeLegend = try #require(daily.legend.first { $0.provider == .claude })
+        let claudeShare: Double? = daily.share(of: claudeLegend, pointID: pointID)
+        let codexShare: Double? = daily.share(of: codexLegend, pointID: pointID)
+        #expect(try abs(#require(claudeShare) - 0.4) < 0.000_001)
+        #expect(try abs(#require(codexShare) - 0.6) < 0.000_001)
+        let claudeRangeShare: Double? = daily.share(of: claudeLegend, pointID: nil)
+        #expect(claudeRangeShare == nil)
+        // Hovering a complete day does not make the source's other unpriced day complete.
+        #expect(group.providers.first { $0.provider == .claude }?.totalCost == nil)
+        #expect(group.hasPartialCost)
     }
 
     @Test
