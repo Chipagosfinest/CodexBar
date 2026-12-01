@@ -13,7 +13,7 @@ struct SpendDashboardSummary: View {
                 spacing: 12)
             {
                 SpendSummaryValue(
-                    title: self.hasGrokRecordedSpend && self.group.provenance == .vendorMetered
+                    title: self.isGrokOnlyRecordedGroup && self.group.provenance == .vendorMetered
                         ? L("Recorded spend") : L("Estimated spend"),
                     value: self.group.totalCost == nil ? "—" : spendDashboardGroupCostText(self.group))
                 SpendSummaryValue(
@@ -21,7 +21,7 @@ struct SpendDashboardSummary: View {
                     value: spendDashboardGroupTokenText(self.group))
                 if let metered = self.group.meteredCost {
                     SpendSummaryValue(
-                        title: self.hasGrokRecordedSpend ? L("Recorded spend") : L("Plan metered"),
+                        title: self.isGrokOnlyRecordedGroup ? L("Recorded spend") : L("Plan metered"),
                         value: UsageFormatter.currencyString(metered, currencyCode: self.group.currencyCode))
                 }
                 SpendSummaryValue(
@@ -80,6 +80,11 @@ struct SpendDashboardSummary: View {
 
     private var hasGrokRecordedSpend: Bool {
         self.group.providers.contains { $0.provider == .grok && $0.totalCost != nil }
+    }
+
+    /// Retitle only Grok-only currency groups so Cursor/xAI plan meters stay "Plan metered".
+    private var isGrokOnlyRecordedGroup: Bool {
+        self.hasGrokRecordedSpend && self.group.providers.allSatisfy { $0.provider == .grok }
     }
 
     @ViewBuilder
