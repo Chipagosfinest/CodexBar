@@ -6,12 +6,26 @@ public struct GrokLocalDailyBucket: Sendable, Equatable {
     public let totalTokens: Int
     public let sessionCount: Int
     public let models: [String]
+    public let costUSD: Double?
+    public let pricedRequestCount: Int
+    public let unpricedRequestCount: Int
 
-    public init(date: String, totalTokens: Int, sessionCount: Int, models: [String]) {
+    public init(
+        date: String,
+        totalTokens: Int,
+        sessionCount: Int,
+        models: [String],
+        costUSD: Double? = nil,
+        pricedRequestCount: Int = 0,
+        unpricedRequestCount: Int? = nil)
+    {
         self.date = date
         self.totalTokens = totalTokens
         self.sessionCount = sessionCount
         self.models = models
+        self.costUSD = costUSD
+        self.pricedRequestCount = pricedRequestCount
+        self.unpricedRequestCount = unpricedRequestCount ?? sessionCount
     }
 }
 
@@ -44,7 +58,7 @@ public struct GrokLocalSessionSummary: Sendable {
         self.scannedAt = scannedAt
     }
 
-    /// Local session tokens only. SuperGrok credits are a quota, not dollars, so this never invents spend.
+    /// Only positive vendor-recorded ticks supply dollars; quota credits never establish a price.
     public func toCostUsageTokenSnapshot(historyDays: Int) -> CostUsageTokenSnapshot? {
         let entries = self.daily.map { bucket in
             CostUsageDailyReport.Entry(
@@ -52,24 +66,43 @@ public struct GrokLocalSessionSummary: Sendable {
                 inputTokens: nil,
                 outputTokens: nil,
                 totalTokens: bucket.totalTokens,
-                requestCount: bucket.sessionCount,
-                costUSD: nil,
+                requestCount: bucket.pricedRequestCount + bucket.unpricedRequestCount,
+                costUSD: bucket.costUSD,
                 modelsUsed: bucket.models.isEmpty ? nil : bucket.models,
-                modelBreakdowns: nil)
+                modelBreakdowns: nil,
+                unpricedRequestCount: bucket.unpricedRequestCount,
+                pricedRequestCount: bucket.pricedRequestCount)
         }
         guard !entries.isEmpty else { return nil }
         let todayKey = GrokLocalSessionScanner.dayKey(for: self.scannedAt, calendar: .current)
-        let todayTokens = todayKey.flatMap { key in self.daily.first { $0.date == key }?.totalTokens }
+        let today = todayKey.flatMap { key in self.daily.first { $0.date == key } }
+        let cost = Self.recordedCostTotal(self.daily.compactMap(\.costUSD))
+        let hasUnpriced = self.daily.contains { $0.unpricedRequestCount > 0 }
         return CostUsageTokenSnapshot(
-            sessionTokens: todayTokens,
-            sessionCostUSD: nil,
+            sessionTokens: today?.totalTokens,
+            sessionCostUSD: today?.costUSD,
             last30DaysTokens: self.totalTokens,
-            last30DaysCostUSD: nil,
+            last30DaysCostUSD: cost,
             historyDays: historyDays,
+            // The scan completed; unpriced counts and the label describe cost coverage separately.
             historyCoverageIsEstablished: true,
-            costProvenance: .unknown,
+            historyLabel: cost != nil && hasUnpriced ? "Partial local history" : nil,
+            meteredCostUSD: cost,
+            costProvenance: cost != nil ? .vendorMetered : .unknown,
             daily: entries,
             updatedAt: self.scannedAt)
+    }
+
+    package static func recordedCostTotal(_ costs: [Double]) -> Double? {
+        guard !costs.isEmpty else { return nil }
+        var total = Decimal.zero
+        for cost in costs {
+            var amount = Decimal(cost)
+            var sum = Decimal.zero
+            guard NSDecimalAdd(&sum, &total, &amount, .plain) == .noError else { return nil }
+            total = sum
+        }
+        return NSDecimalNumber(decimal: total).doubleValue
     }
 }
 
@@ -102,6 +135,7 @@ public enum GrokLocalSessionScanner {
         var dailyTokens: [String: Int] = [:]
         var dailySessions: [String: Int] = [:]
         var dailyModels: [String: [String: Int]] = [:]
+        var dailyCosts: [String: RecordedCost] = [:]
 
         while let rootEnum, let sessionURL = rootEnum.nextObject() as? URL {
             guard rootEnum.level == 2 else { continue }
@@ -123,6 +157,7 @@ public enum GrokLocalSessionScanner {
                     }
                     guard let day = Self.dayKey(for: turn.endedAt, calendar: calendar) else { continue }
                     dailyTokens[day, default: 0] += turn.totalTokens
+                    dailyCosts[day, default: RecordedCost()].add(turn.costUsdTicks)
                     sessionDays.insert(day)
                     for model in turn.models {
                         dailyModels[day, default: [:]][model, default: 0] += 1
@@ -172,6 +207,8 @@ public enum GrokLocalSessionScanner {
             if let day = Self.dayKey(for: mtime, calendar: calendar) {
                 dailyTokens[day, default: 0] += sessionTokens
                 dailySessions[day, default: 0] += 1
+                // Signals have no per-turn prices. Retain an unpriced observation, not a completed-turn claim.
+                dailyCosts[day, default: RecordedCost()].add(nil)
                 for model in sessionModels {
                     dailyModels[day, default: [:]][model, default: 0] += 1
                 }
@@ -185,7 +222,10 @@ public enum GrokLocalSessionScanner {
                 date: day,
                 totalTokens: dailyTokens[day] ?? 0,
                 sessionCount: dailySessions[day] ?? 0,
-                models: models)
+                models: models,
+                costUSD: dailyCosts[day]?.costUSD,
+                pricedRequestCount: dailyCosts[day]?.priced ?? 0,
+                unpricedRequestCount: dailyCosts[day]?.unpriced ?? 0)
         }
         return GrokLocalSessionSummary(
             sessionCount: sessionCount,
@@ -201,6 +241,46 @@ public enum GrokLocalSessionScanner {
         let endedAt: Date
         let totalTokens: Int
         let models: [String]
+        let costUsdTicks: Int64?
+    }
+
+    private struct RecordedCost {
+        var ticks = Decimal.zero
+        var priced = 0
+        var unpriced = 0
+
+        mutating func add(_ value: Int64?) {
+            guard let value else {
+                self.unpriced += 1
+                return
+            }
+            var amount = Decimal(value)
+            var sum = Decimal.zero
+            guard NSDecimalAdd(&sum, &self.ticks, &amount, .plain) == .noError else {
+                self.unpriced += 1
+                return
+            }
+            self.ticks = sum
+            self.priced += 1
+        }
+
+        var costUSD: Double? {
+            guard self.priced > 0 else { return nil }
+            var ticks = self.ticks
+            var scale = Decimal(10_000_000_000 as Int64)
+            var dollars = Decimal.zero
+            guard NSDecimalDivide(&dollars, &ticks, &scale, .plain) == .noError else { return nil }
+            return NSDecimalNumber(decimal: dollars).doubleValue
+        }
+    }
+
+    private static func positiveTicks(_ value: Any?) -> Int64? {
+        guard let number = value as? NSNumber,
+              // JSON booleans and floating-point representations are not integer ticks.
+              ["q", "Q", "i", "I", "s", "S", "l", "L"].contains(String(cString: number.objCType)),
+              let ticks = Int64(number.stringValue), ticks > 0
+        else { return nil }
+        return ticks
     }
 
     /// Returns nil when `usage.json` is missing, too old for the window, or holds no readable turn.
@@ -222,7 +302,11 @@ public enum GrokLocalSessionScanner {
             let models = (usageModels.isEmpty ? primary : usageModels)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
-            return UsageTurn(endedAt: endedAt, totalTokens: totalTokens, models: models)
+            return UsageTurn(
+                endedAt: endedAt,
+                totalTokens: totalTokens,
+                models: models,
+                costUsdTicks: Self.positiveTicks(record["costUsdTicks"]))
         }
         return turns.isEmpty ? nil : turns
     }

@@ -276,14 +276,15 @@ extension UsageMenuCardView.Model {
             }
             return "\(windowLabel): \(monthCost)"
         }()
-        // Plan-metered spend over the same window (what the provider actually deducts);
-        // only providers that report it (currently Cursor) populate `meteredCostUSD`.
+        // Vendor-recorded spend over the same window, separate from list-price estimates.
         let meteredLine: String? = (tokensOnly ? nil : snapshot.meteredCostUSD).map {
             let amount = UsageFormatter.convertedCostString(
                 $0,
                 preferredCurrency: preferredCurrencyCode,
                 providerCurrency: snapshot.currencyCode)
-            return String(format: L("Cursor-metered: %@ (%@)"), amount, windowLabel.lowercased())
+            let format = provider == .grok
+                ? "Grok CLI \(L("Recorded spend")): %@ (%@)" : L("Cursor-metered: %@ (%@)")
+            return String(format: format, amount, windowLabel.lowercased())
         }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount

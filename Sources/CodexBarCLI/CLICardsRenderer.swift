@@ -177,7 +177,7 @@ enum CLICardsRenderer {
             infoLines: infoLines,
             metrics: metrics,
             extraLines: extraLines,
-            historySummary: CLIRenderer.liveHistoryLine(snapshot: snapshot, useColor: false),
+            historySummary: CLIRenderer.liveHistoryLine(provider: provider, snapshot: snapshot, useColor: false),
             statusLine: statusLine)
     }
 

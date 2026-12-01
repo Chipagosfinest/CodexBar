@@ -13,6 +13,7 @@
 
 ### Added
 
+- Grok: read CLI `costUsdTicks` as vendor-recorded USD spend, labeled as not a bill, with partial coverage for unpriced turns.
 - MiMo: add a Token Plan API-key source for China and Singapore, showing reported quota and reset dates without browser access (#5124, #5138). Thanks @whisky0809!
 - Grok: show prepaid Extra Usage Credits in the menu bar Balance element, including a zero balance, while respecting the optional-credits preference (#5127, #5138). Thanks @therealdeadfwd!
 - OpenAI API: include the remaining legacy API credit balance in provider cost snapshots, including CLI JSON, for downstream balance displays (#5109). Thanks @fcakyon!

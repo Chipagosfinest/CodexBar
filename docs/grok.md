@@ -167,7 +167,14 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      subtrees are not traversed, and nested files do not count as sessions. Quota enrichment and billing-failure
      fallback share this bounded scan.
    - `usage.json` is preferred because it records every turn: each turn's `totalTokens` and models count on the day
-     of its `endedAt`. Its `costUsdTicks` is not read, so Grok still shows no dollars.
+     of its `endedAt`. Positive integer `costUsdTicks` records supply vendor-recorded USD spend:
+     `USD = costUsdTicks / 10_000_000_000`. These are Grok CLI recorded amounts, not a bill or list-price estimates;
+     they can include tiering and promotional rates. Missing, zero, negative, fractional, malformed, or overflowing
+     ticks leave that turn unpriced. CodexBar never fills those gaps with model list prices.
+   - Daily and window totals include only priced turns. Mixed history retains known dollars with explicit
+     priced/unpriced coverage and a partial-history label; a day with no priced turns has no dollar value.
+     The menu card, cost chart, Usage & Spend, and `codexbar cost --provider grok` label this recorded spend,
+     not a bill. Use `--json` for vendor-metered provenance and coverage counts.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
 
@@ -341,7 +348,8 @@ JSON and persisted usage snapshots. Its absence in JSON does not establish that
 Usage & Spend lost the in-memory local token history. In Auto mode, an RPC
 `-32601` failure advances to the proxy/web strategy, which scans local sessions
 and attaches the token history to its successful quota snapshot. Local signals
-remain token-only; they do not establish completed-turn counts or dollar spend.
+remain token-only; they do not establish completed-turn counts or dollar spend. Signals-only sessions count
+as unpriced history alongside any recorded `usage.json` spend.
 
 ## Menu bar appearance
 

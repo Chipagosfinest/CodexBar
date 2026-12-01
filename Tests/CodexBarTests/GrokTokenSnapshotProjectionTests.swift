@@ -80,6 +80,169 @@ struct GrokTokenSnapshotProjectionTests {
         #expect(projected.historyCoverageIsEstablished)
     }
 
+    @Test(arguments: [true, false])
+    func `narrowed grok history recomputes recorded spend and coverage from retained days`(
+        recentHasCost: Bool) throws
+    {
+        let calendar = Calendar.current
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        let older = try #require(calendar.date(byAdding: .day, value: -12, to: now))
+        let recentCost: Double? = recentHasCost ? 1 : nil
+        let entries: [CostUsageDailyReport.Entry] = [
+            .init(
+                date: Self.dayKey(older, calendar: calendar),
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: 90,
+                requestCount: 2,
+                costUSD: 2,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                unpricedRequestCount: 1,
+                pricedRequestCount: 1),
+            .init(
+                date: Self.dayKey(now, calendar: calendar),
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: 10,
+                requestCount: 1,
+                costUSD: recentCost,
+                modelsUsed: nil,
+                modelBreakdowns: nil,
+                unpricedRequestCount: recentHasCost ? 0 : 1,
+                pricedRequestCount: recentHasCost ? 1 : 0),
+        ]
+        let published = CostUsageTokenSnapshot(
+            sessionTokens: 10,
+            sessionCostUSD: recentCost,
+            last30DaysTokens: 100,
+            last30DaysCostUSD: recentHasCost ? 3 : 2,
+            historyDays: 30,
+            historyCoverageIsEstablished: true,
+            historyLabel: "Partial Grok CLI recorded spend (not a bill)",
+            meteredCostUSD: recentHasCost ? 3 : 2,
+            costProvenance: .vendorMetered,
+            daily: entries,
+            updatedAt: now)
+        let store = Self.makeStore(environment: [:])
+        let providerSnapshot = UsageSnapshot(primary: nil, secondary: nil, costUsage: published, updatedAt: now)
+
+        let projected = try #require(store.tokenSnapshot(
+            fromProviderSnapshot: providerSnapshot, provider: .grok, historyDays: 7))
+
+        #expect(projected.historyDays == 7)
+        #expect(projected.daily.count == 1)
+        #expect(projected.last30DaysTokens == 10)
+        #expect(projected.sessionCostUSD == recentCost)
+        #expect(projected.last30DaysCostUSD == recentCost)
+        #expect(projected.meteredCostUSD == recentCost)
+        #expect(projected.costProvenance == (recentHasCost ? .vendorMetered : .unknown))
+        if recentHasCost {
+            #expect(projected.historyCoverageIsEstablished)
+            #expect(projected.historyLabel?.localizedCaseInsensitiveContains("partial") != true)
+        }
+    }
+
+    @Test
+    func `grok recorded spend survives menu projection with partial daily coverage`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-cost-projection-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session-a")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let turns: [[String: Any]] = [
+            ["endedAt": timestamp, "totalTokens": 200, "costUsdTicks": 10_000_000_000],
+            ["endedAt": timestamp, "totalTokens": 100],
+        ]
+        let url = session.appendingPathComponent("usage.json")
+        try JSONSerialization.data(withJSONObject: ["turns": turns]).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
+        let published = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+        let store = Self.makeStore(environment: ["GROK_HOME": home.path])
+        let providerSnapshot = UsageSnapshot(primary: nil, secondary: nil, costUsage: published, updatedAt: now)
+        try FileManager.default.removeItem(at: home)
+
+        let projected = try #require(store.tokenSnapshot(
+            fromProviderSnapshot: providerSnapshot, provider: .grok, historyDays: 7))
+        #expect(projected.last30DaysCostUSD == 1)
+        #expect(projected.sessionCostUSD == 1)
+        #expect(projected.meteredCostUSD == 1)
+        #expect(projected.costProvenance == .vendorMetered)
+        #expect(projected.daily.first?.pricedRequestCount == 1)
+        #expect(projected.daily.first?.unpricedRequestCount == 1)
+        // The local history was scanned completely even though one turn has no recorded price.
+        #expect(projected.historyCoverageIsEstablished)
+
+        let model = SpendDashboardModel.build(
+            inputs: [.init(provider: .grok, displayName: "Grok", snapshot: projected)],
+            requestedDays: 7,
+            now: now)
+        let group = try #require(model.groups.first)
+        let row = try #require(group.providers.first)
+        #expect(group.totalCost == 1)
+        #expect(group.hasPartialCost)
+        #expect(row.totalCost == 1)
+        #expect(row.costIsLowerBound)
+    }
+
+    @Test
+    func `grok dashboard retains recorded subtotal beside a wholly unpriced day`() throws {
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
+        let entries: [CostUsageDailyReport.Entry] = [
+            .init(
+                date: Self.dayKey(yesterday, calendar: .current),
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: 200,
+                requestCount: 1,
+                costUSD: 1,
+                modelsUsed: ["grok-fixture-primary"],
+                modelBreakdowns: nil,
+                unpricedRequestCount: 0,
+                pricedRequestCount: 1),
+            .init(
+                date: Self.dayKey(now, calendar: .current),
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: 100,
+                costUSD: nil,
+                modelsUsed: ["grok-fixture-primary"],
+                modelBreakdowns: nil,
+                unpricedRequestCount: 1,
+                pricedRequestCount: 0),
+        ]
+        let snapshot = CostUsageTokenSnapshot(
+            sessionTokens: 100,
+            sessionCostUSD: nil,
+            last30DaysTokens: 300,
+            last30DaysCostUSD: 1,
+            historyDays: 7,
+            historyCoverageIsEstablished: true,
+            historyLabel: "Partial Grok CLI recorded spend (not a bill)",
+            meteredCostUSD: 1,
+            costProvenance: .vendorMetered,
+            daily: entries,
+            updatedAt: now)
+
+        let model = SpendDashboardModel.build(
+            inputs: [.init(provider: .grok, displayName: "Grok", snapshot: snapshot)],
+            requestedDays: 7,
+            now: now)
+        let group = try #require(model.groups.first)
+        let row = try #require(group.providers.first)
+        #expect(group.totalCost == 1)
+        #expect(group.totalTokens == 300)
+        #expect(group.hasPartialCost)
+        #expect(!group.hasPartialTokens)
+        #expect(row.totalCost == 1)
+        #expect(row.costIsLowerBound)
+        #expect(group.modelHistoryCompleteness == .incomplete)
+        #expect(SpendModelRanking.make(group)?.rows.contains { $0.share != nil } != true)
+    }
+
     @Test
     func `missing grok billing reuses only its already published fallback`() {
         let now = Date(timeIntervalSince1970: 1_787_079_600)

@@ -13,14 +13,15 @@ struct SpendDashboardSummary: View {
                 spacing: 12)
             {
                 SpendSummaryValue(
-                    title: L("Estimated spend"),
+                    title: self.hasGrokRecordedSpend && self.group.provenance == .vendorMetered
+                        ? L("Recorded spend") : L("Estimated spend"),
                     value: self.group.totalCost == nil ? "—" : spendDashboardGroupCostText(self.group))
                 SpendSummaryValue(
                     title: L("Tracked tokens"),
                     value: spendDashboardGroupTokenText(self.group))
                 if let metered = self.group.meteredCost {
                     SpendSummaryValue(
-                        title: L("Plan metered"),
+                        title: self.hasGrokRecordedSpend ? L("Recorded spend") : L("Plan metered"),
                         value: UsageFormatter.currencyString(metered, currencyCode: self.group.currencyCode))
                 }
                 SpendSummaryValue(
@@ -71,9 +72,14 @@ struct SpendDashboardSummary: View {
     private var metadata: some View {
         Text(
             "\(spendDashboardCoverageChipText(self.group.coverage)) · "
-                + spendDashboardProvenanceText(self.group.provenance))
+                + spendDashboardProvenanceText(self.group.provenance)
+                + (self.hasGrokRecordedSpend ? " · " + UsageFormatter.costEstimateHint(provider: .grok) : ""))
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+
+    private var hasGrokRecordedSpend: Bool {
+        self.group.providers.contains { $0.provider == .grok && $0.totalCost != nil }
     }
 
     @ViewBuilder
