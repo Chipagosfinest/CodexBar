@@ -89,7 +89,11 @@ public enum GrokProviderDescriptor {
                 noDataMessage: {
                     "Grok token totals come from local ~/.grok/sessions logs. "
                         + "Subscription credits are not converted to dollars."
-                }),
+                },
+                menuHintLines: [.estimate],
+                supportsTokenSnapshot: true,
+                estimateDisclaimer: "Grok CLI recorded spend · not a bill",
+                chartEstimateDisclaimer: .estimate),
             pace: ProviderPaceCapability(
                 resetWindowPace: .custom { window, now in
                     guard Self.primaryLabel(window: window, now: now) == "Weekly",
@@ -117,6 +121,7 @@ public enum GrokProviderDescriptor {
             cli: ProviderCLIConfig(
                 name: "grok",
                 versionDetector: { _ in GrokStatusProbe.detectVersion() },
+                supportsCostCommand: true,
                 browserSupportExemption: { _, _, _ in true }))
     }
 

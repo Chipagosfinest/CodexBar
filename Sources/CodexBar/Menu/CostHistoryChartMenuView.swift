@@ -340,18 +340,14 @@ struct CostHistoryChartMenuView: View {
 
             if self.totalCostUSD != nil || incompleteCount > 0 {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(String(
-                        format: incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@"),
-                        self.windowLabel,
-                        self.totalCostUSD.map(self.costString) ?? "—")
-                        + UsageFormatter.incompleteUsageSuffix(incompleteCount))
+                    Text(self.windowCostLine(incompleteCount: incompleteCount))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.head)
                         .frame(height: Self.detailPrimaryLineHeight, alignment: .leading)
-                    if let disclaimer = UsageFormatter.incompleteUsageNote(incompleteCount)
-                        ?? Self.estimateDisclaimer(provider: self.provider, daily: self.daily)
+                    if let disclaimer = Self.costDisclaimer(
+                        provider: self.provider, daily: self.daily, incompleteCount: incompleteCount)
                     {
                         Text(disclaimer)
                             .help(disclaimer)
@@ -411,6 +407,18 @@ struct CostHistoryChartMenuView: View {
         .onChange(of: activeMetric) { _, newMetric in
             self.onMetricChanged?(newMetric)
         }
+    }
+
+    static func costDisclaimer(
+        provider: UsageProvider,
+        daily: [DailyEntry] = [],
+        incompleteCount: Int) -> String?
+    {
+        let incomplete = UsageFormatter.incompleteUsageNote(incompleteCount)
+        let source = Self.estimateDisclaimer(provider: provider, daily: daily)
+        guard provider == .grok else { return incomplete ?? source }
+        let notes = [source, incomplete].compactMap(\.self)
+        return notes.isEmpty ? nil : notes.joined(separator: " · ")
     }
 
     static func estimateDisclaimer(provider: UsageProvider, daily: [DailyEntry] = []) -> String? {
@@ -982,7 +990,7 @@ struct CostHistoryChartMenuView: View {
         let dayLabel = point.date.formatted(.dateTime.month(.abbreviated).day())
         var parts: [String] = []
         if let cost = point.costUSD {
-            parts.append(self.costString(cost))
+            parts.append(self.costCoverageString(cost, daily: model.entriesByDateKey[key].map { [$0] } ?? []))
         }
         if let tokens = point.totalTokens {
             parts.append("\(UsageFormatter.tokenCountString(tokens)) tokens")
@@ -1080,6 +1088,22 @@ struct CostHistoryChartMenuView: View {
         Self.costString(value * self.costMultiplier, currencyCode: self.currencyCode)
     }
 
+    private func costCoverageString(_ value: Double, daily: [DailyEntry]) -> String {
+        // Missing prices do not imply incomplete token counts. Keep their monetary subtotal visibly bounded.
+        let isLowerBound = self.provider == .grok && daily.contains { ($0.unpricedRequestCount ?? 0) > 0 }
+        return (isLowerBound ? "≥ " : "") + self.costString(value)
+    }
+
+    private func windowCostLine(incompleteCount: Int) -> String {
+        String(
+            format: self.provider == .grok
+                ? "\(L("Recorded spend")) (%@): %@"
+                : (incompleteCount > 0 ? L("Est. subtotal (%@): %@") : L("Est. total (%@): %@")),
+            self.windowLabel,
+            self.totalCostUSD.map { self.costCoverageString($0, daily: self.daily) } ?? "—")
+            + UsageFormatter.incompleteUsageSuffix(incompleteCount)
+    }
+
     private static func costString(_ value: Double, currencyCode: String) -> String {
         UsageFormatter.currencyString(value, currencyCode: currencyCode)
     }
@@ -1151,6 +1175,7 @@ extension CostHistoryChartMenuView {
         let totalTokens: Int?
         let requestCount: Int?
         let costBitPattern: UInt64?
+        let unpricedRequestCount: Int?
         let modelBreakdowns: [VisibleModelBreakdownFingerprint]
     }
 
@@ -1280,7 +1305,22 @@ extension CostHistoryChartMenuView {
             totalTokens: entry.totalTokens,
             requestCount: entry.requestCount,
             costBitPattern: entry.costUSD.map(\.bitPattern),
+            unpricedRequestCount: entry.unpricedRequestCount,
             modelBreakdowns: self.displayBreakdownItems(entry).map(VisibleModelBreakdownFingerprint.init))
+    }
+
+    static func _costLabelsForTesting(
+        provider: UsageProvider,
+        daily: [DailyEntry],
+        totalCostUSD: Double?,
+        selectedDateKey: String) -> (selectedDay: String, window: String)
+    {
+        let view = Self(
+            provider: provider, daily: daily, totalCostUSD: totalCostUSD, hidePersonalInfo: true, width: 380)
+        let model = self.makeModel(provider: provider, daily: daily, metric: .tokens)
+        return (
+            view.detailContent(selectedDateKey: selectedDateKey, model: model).primary,
+            view.windowCostLine(incompleteCount: CostUsageIncompleteRequests.sum(daily.map(\.incompleteRequestCount))))
     }
 
     static func _defaultSelectedDateKeyForTesting(provider: UsageProvider, daily: [DailyEntry]) -> String? {

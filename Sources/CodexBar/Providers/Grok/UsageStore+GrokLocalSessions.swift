@@ -23,20 +23,23 @@ extension UsageStore {
         guard !daily.isEmpty else { return nil }
         let tokens = daily.compactMap(\.totalTokens)
         let requests = daily.compactMap(\.requestCount)
+        let cost = GrokLocalSessionSummary.recordedCostTotal(daily.compactMap(\.costUSD))
+        let hasUnpriced = daily.contains { ($0.unpricedRequestCount ?? 0) > 0 || $0.costUSD == nil }
 
         return CostUsageTokenSnapshot(
             sessionTokens: published.sessionTokens,
             sessionCostUSD: published.sessionCostUSD,
             sessionRequests: published.sessionRequests,
             last30DaysTokens: tokens.isEmpty ? nil : tokens.reduce(0, +),
-            last30DaysCostUSD: published.last30DaysCostUSD,
+            last30DaysCostUSD: cost,
             last30DaysRequests: requests.isEmpty ? nil : requests.reduce(0, +),
             currencyCode: published.currencyCode,
             historyDays: days,
             historyCoverageIsEstablished: published.historyCoverageIsEstablished,
-            historyLabel: published.historyLabel,
-            meteredCostUSD: published.meteredCostUSD,
-            costProvenance: published.costProvenance,
+            historyScanIsPartial: published.historyScanIsPartial,
+            historyLabel: cost != nil && hasUnpriced ? "Partial local history" : nil,
+            meteredCostUSD: cost,
+            costProvenance: cost != nil ? .vendorMetered : .unknown,
             credentialScopeFingerprint: published.credentialScopeFingerprint,
             daily: daily,
             projects: published.projects,

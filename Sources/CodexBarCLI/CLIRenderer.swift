@@ -83,7 +83,7 @@ enum CLIRenderer {
             snapshot: snapshot,
             useColor: context.useColor,
             lines: &lines)
-        if let history = self.liveHistoryLine(snapshot: snapshot, useColor: context.useColor) {
+        if let history = self.liveHistoryLine(provider: provider, snapshot: snapshot, useColor: context.useColor) {
             lines.append(history)
         }
         self.appendLimitsUnavailableLine(
@@ -588,13 +588,13 @@ enum CLIRenderer {
         }
     }
 
-    static func liveHistoryLine(snapshot: UsageSnapshot, useColor: Bool) -> String? {
+    static func liveHistoryLine(provider: UsageProvider, snapshot: UsageSnapshot, useColor: Bool) -> String? {
         guard let history = snapshot.costUsage else { return nil }
         var values: [String] = []
         if let amount = history.last30DaysCostUSD {
             let value = UsageFormatter.currencyString(amount, currencyCode: history.currencyCode)
             let provenance: String? = switch history.costProvenance {
-            case .vendorMetered: "reported"
+            case .vendorMetered: provider == .grok ? "Grok CLI recorded spend · not a bill" : "reported"
             case .listPriceEstimate: "estimated"
             case .mixed: "includes estimates"
             case .unknown: nil

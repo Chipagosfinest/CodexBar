@@ -280,7 +280,7 @@ extension SpendDashboardModel {
         }
     }
 
-    /// Provider-specific by design: Cursor usage events can omit totalCents without voiding priced rows.
+    /// These local ledgers can retain priced subtotals beside explicitly unpriced rows.
     static func hasExplicitlyUnpriceableLedgerCost(
         _ provider: ProviderInstanceID,
         _ entry: CostUsageDailyReport.Entry) -> Bool
@@ -288,6 +288,8 @@ extension SpendDashboardModel {
         switch provider {
         case .codex, .cursor:
             self.hasExplicitlyUnpriceableCodexCost(entry)
+        case .grok:
+            entry.costUSD == nil && (entry.unpricedRequestCount ?? 0) > 0
         default:
             false
         }

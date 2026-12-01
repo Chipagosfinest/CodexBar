@@ -208,9 +208,11 @@ extension CodexBarCLI {
             return Self.renderLocalTokenHistoryText(name: name, snapshot: snapshot, useColor: useColor)
         }
         // Provider-specific by design: Codex cost is explicitly an API-equivalent local-session estimate.
-        let title = provider == .codex
-            ? "\(name) API-equivalent estimate (not billed)"
-            : "\(name) Cost (API-rate estimate)"
+        let title = switch provider {
+        case .codex: "\(name) API-equivalent estimate (not billed)"
+        case .grok: "Grok CLI recorded spend (not a bill)"
+        default: "\(name) Cost (API-rate estimate)"
+        }
         let header = Self.costHeaderLine(title, useColor: useColor)
         let historyNotice = snapshot.historyIsFullyScanned ? nil : "Partial local history · recorded token subtotal"
         let incomplete = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
@@ -221,7 +223,8 @@ extension CodexBarCLI {
                 .append("Incomplete: \(incomplete) requests lacked final usage and were excluded from tokens and cost.")
         }
         if unpriced > 0 {
-            notices.append("Partial estimate: \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
+            let label = provider == .grok ? "Partial recorded spend" : "Partial estimate"
+            notices.append("\(label): \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
         }
         if groupBy == .project, Self.costGroupingProviders.contains(provider) {
             return Self.renderProjectCostText(
@@ -250,7 +253,7 @@ extension CodexBarCLI {
 
         // Plan-metered spend over the same window (what Cursor actually deducts), shown
         // alongside the API-rate estimate. Only providers like Cursor report it.
-        let meteredLine: String? = snapshot.meteredCostUSD.map {
+        let meteredLine: String? = (provider == .grok ? nil : snapshot.meteredCostUSD).map {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
             return "Cursor-metered: \(amount) (\(historyLabel.lowercased()))"
         }

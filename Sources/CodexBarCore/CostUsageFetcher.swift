@@ -519,6 +519,14 @@ public struct CostUsageFetcher: Sendable {
 
         let clampedHistoryDays = max(1, historyDays)
 
+        // Grok records turn costs directly; never apply model list prices or fetch billing credentials.
+        if provider == .grok {
+            let summary = try await GrokLocalSessionScanner.summarizeOffMainThread(
+                env: environment, lookbackDays: clampedHistoryDays, now: now)
+            return CostUsageTokenResult(snapshot: summary.toCostUsageTokenSnapshot(historyDays: clampedHistoryDays)
+                ?? Self.unavailableLocalSnapshot(now: now, historyDays: clampedHistoryDays, calendar: .current))
+        }
+
         var remoteSnapshot: CostUsageTokenSnapshot?
         var remoteError: Error?
         do {
