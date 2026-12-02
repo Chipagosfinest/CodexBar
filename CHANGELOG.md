@@ -4,7 +4,7 @@
 
 ### Added
 
-- Grok: read CLI `costUsdTicks` as vendor-recorded USD spend, labeled as not a bill, with partial coverage for unpriced turns.
+- Grok: read CLI `costUsdTicks` as vendor-recorded USD spend, labeled as not a bill, with partial coverage for unpriced turns. Thanks @Chipagosfinest!
 
 ## 0.85.0 — 2026-11-21
 
