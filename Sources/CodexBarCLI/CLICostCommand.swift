@@ -223,6 +223,7 @@ extension CodexBarCLI {
                 .append("Incomplete: \(incomplete) requests lacked final usage and were excluded from tokens and cost.")
         }
         if unpriced > 0 {
+            // Provider-specific by design: Grok missing prices make recorded spend partial, not estimated.
             let label = provider == .grok ? "Partial recorded spend" : "Partial estimate"
             notices.append("\(label): \(unpriced) recorded request\(unpriced == 1 ? "" : "s") had no price.")
         }
@@ -253,6 +254,7 @@ extension CodexBarCLI {
 
         // Plan-metered spend over the same window (what Cursor actually deducts), shown
         // alongside the API-rate estimate. Only providers like Cursor report it.
+        // Provider-specific by design: Grok already shows recorded spend as its main amount, not Cursor's meter.
         let meteredLine: String? = (provider == .grok ? nil : snapshot.meteredCostUSD).map {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
             return "Cursor-metered: \(amount) (\(historyLabel.lowercased()))"

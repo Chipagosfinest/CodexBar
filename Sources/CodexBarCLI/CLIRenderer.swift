@@ -593,6 +593,7 @@ enum CLIRenderer {
         var values: [String] = []
         if let amount = history.last30DaysCostUSD {
             let value = UsageFormatter.currencyString(amount, currencyCode: history.currencyCode)
+            // Provider-specific by design: Grok recorded spend must retain its not-a-bill disclaimer.
             let provenance: String? = switch history.costProvenance {
             case .vendorMetered: provider == .grok ? "Grok CLI recorded spend · not a bill" : "reported"
             case .listPriceEstimate: "estimated"
