@@ -427,15 +427,19 @@ extension UsageStore {
         }
         let defaultMonthLabel = snapshot.historyDays == 1 ? "Today" : "\(snapshot.historyDays)d"
         let monthLabel = snapshot.historyLabel ?? defaultMonthLabel
-        let estimateSuffix = provider == .codex ? " API est. · not billed" : ""
+        let sourceSuffix = switch provider {
+        case .codex: " API est. · not billed"
+        case .grok: " · Grok CLI recorded spend · not a bill"
+        default: ""
+        }
         return WidgetSnapshot.TokenUsageSummary(
             sessionCostUSD: snapshot.sessionCostUSD,
             sessionTokens: snapshot.sessionTokens,
             last30DaysCostUSD: snapshot.last30DaysCostUSD,
             last30DaysTokens: snapshot.last30DaysTokens ?? fallbackTokens,
             currencyCode: snapshot.currencyCode,
-            sessionLabel: sessionLabel + estimateSuffix,
-            last30DaysLabel: monthLabel + estimateSuffix,
+            sessionLabel: sessionLabel + sourceSuffix,
+            last30DaysLabel: monthLabel + sourceSuffix,
             updatedAt: snapshot.updatedAt)
     }
 
