@@ -115,6 +115,8 @@ Manual option:
   This classification survives snapshot caching and supplemental cost updates. Older caches without that evidence
   remain unclassified until refresh. The marker applies only to Cursor snapshots and does not establish a common
   billing owner or pool identifier across separate Cursor and Grok accounts.
+- Share Usage Snapshot accepts this marker plus both provider rows as a shared-pool presentation signal for
+  The X Subscription; it does not join Grok requests or account identities. See [Share card presentation](ui.md).
 - [Legacy SuperGrok/X Premium+ links](https://cursor.com/help/grok-bot/supergrok) grant Grok Bot access without
   replacing a Cursor subscription. Independent Cursor and Grok Bot percentages remain separate.
 

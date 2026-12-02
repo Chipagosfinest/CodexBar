@@ -215,6 +215,7 @@ struct ShareStatsProviderModelsTests {
         let text = ShareStatsFormatting.text(payload)
 
         #expect(provider.models.isEmpty)
+        #expect(provider.unpricedTokens == 5_900_000)
         #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "5.9M tokens · no dollar data · 18/30d")
         #expect(text.contains("Top providers:\nGrok: 5.9M tokens · no dollar data · 18/30 days"))
         #expect(text.contains("\n  Model detail unavailable\n"))
@@ -338,7 +339,7 @@ struct ShareStatsProviderModelsTests {
     }
 
     @Test
-    func `explicit shared pool merges duplicate model tokens and dollars once`() throws {
+    func `explicit shared pool uses maximum overlapping tokens and additive dollars`() throws {
         let dashboard = Self.dashboard(
             providers: [
                 Self.provider(.grok, tokens: 700, cost: 7),
@@ -363,18 +364,18 @@ struct ShareStatsProviderModelsTests {
         #expect(provider.partnerProviderNames == ["Cursor"])
         #expect(provider.sharedPoolGroupID == "proven-pool")
         #expect(provider.totalTokens == 900)
-        #expect(provider.estimatedCost == 9)
+        #expect(provider.estimatedCost == 13)
         #expect(payload.totalTokens == 900)
-        #expect(payload.currencies.first?.estimatedCost == 9)
+        #expect(payload.currencies.first?.estimatedCost == 13)
         #expect(provider.tokensUsedMaxNotSum)
         #expect(overlap.totalTokens == 600)
-        #expect(overlap.estimatedCost == 6)
+        #expect(overlap.estimatedCost == 10)
         #expect(overlap.usedMaxNotSum)
         #expect(provider.models.map(\.totalTokens) == [600, 200, 100])
         #expect(ShareStatsFormatting.providerSummary(count: payload.providers.count) == "1 provider")
-        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$9.00 (~900 tokens)")
-        #expect(ShareStatsFormatting.modelValue(overlap, currencyCode: "USD") == "~$6.00")
-        #expect(text.contains("Grok + Cursor · shared pool: ~$9.00 (~900 tokens)"))
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$13.00 (~900 tokens)")
+        #expect(ShareStatsFormatting.modelValue(overlap, currencyCode: "USD") == "~$10.00")
+        #expect(text.contains("Grok + Cursor · shared pool: ~$13.00 (~900 tokens)"))
         #expect(!text.contains("~~"))
     }
 
@@ -459,26 +460,57 @@ struct ShareStatsProviderModelsTests {
     }
 
     @Test
-    func `shared pool with missing member detail suppresses the incomplete model breakdown`() throws {
+    func `production shaped Grok without model rows keeps pool unpriced tokens and Cursor detail`() throws {
         let payload = try #require(ShareStatsBuilder.make(
             model: Self.dashboard(
                 providers: [
-                    Self.provider(.grok, tokens: 600, cost: 6),
-                    Self.provider(.cursor, tokens: 400, cost: 4),
+                    Self.provider(.grok, tokens: 6_000_000, cost: nil),
+                    Self.provider(.cursor, tokens: 10_000_000, cost: 50),
                 ],
-                models: [Self.model(.grok, "gpt-4o", tokens: 600, cost: 6)]),
+                models: [Self.model(.cursor, "gpt-4o", tokens: 10_000_000, cost: 50)],
+                incompleteProviders: [.grok]),
             sharedPoolGroupIDs: [.grok: "proven-pool", .cursor: "proven-pool"]))
         let provider = try #require(payload.providers.first)
         let text = ShareStatsFormatting.text(payload)
 
         #expect(payload.providers.count == 1)
         #expect(provider.isSharedPool)
-        #expect(provider.totalTokens == 1000)
-        #expect(provider.estimatedCost == 10)
-        #expect(provider.models.isEmpty)
-        #expect(provider.unpricedTokens == nil)
-        #expect(text.contains("Model detail unavailable"))
-        #expect(!text.contains("  GPT-4o · "))
+        #expect(provider.totalTokens == 16_000_000)
+        #expect(provider.estimatedCost == 50)
+        #expect(provider.unpricedTokens == 6_000_000)
+        #expect(provider.tokensUsedMaxNotSum)
+        #expect(provider.unpricedTokensUsedMaxNotSum)
+        #expect(provider.models.contains { $0.modelName == "GPT-4o" && $0.totalTokens == 10_000_000 })
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$50.00 known + ~6M unpriced tokens")
+        #expect(text.contains("known +"))
+        #expect(!text.contains("~$50.00 (16M tokens)"))
+        #expect(!text.contains("~~"))
+    }
+
+    @Test
+    func `known Grok unpriced tokens survive when both pool members lack model detail`() throws {
+        let payload = try #require(ShareStatsBuilder.make(
+            model: Self.dashboard(
+                providers: [
+                    Self.provider(.grok, tokens: 6_000_000, cost: nil),
+                    Self.provider(.cursor, tokens: 10_000_000, cost: 50),
+                ],
+                incompleteProviders: [.grok, .cursor]),
+            sharedPoolGroupIDs: [.grok: "proven-pool", .cursor: "proven-pool"]))
+        let provider = try #require(payload.providers.first)
+        let text = ShareStatsFormatting.text(payload)
+
+        #expect(provider.isSharedPool)
+        #expect(provider.totalTokens == 16_000_000)
+        #expect(provider.estimatedCost == 50)
+        #expect(provider.unpricedTokens == 6_000_000)
+        #expect(provider.tokensUsedMaxNotSum)
+        #expect(provider.unpricedTokensUsedMaxNotSum)
+        #expect(payload.hasPartialTokens)
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$50.00 known + ~6M unpriced tokens")
+        #expect(text.contains("~16M tracked tokens"))
+        #expect(!text.contains("~$50.00 (16M tokens)"))
+        #expect(!text.contains("~$50.00 (~16M tokens)"))
     }
 
     @Test
@@ -546,7 +578,7 @@ struct ShareStatsProviderModelsTests {
     }
 
     @Test(arguments: [false, true])
-    func `complete token attribution permits unpriced model detail independently of cost completeness`(
+    func `coherent provider token detail is independent of group token completeness`(
         tokenAttributionComplete: Bool) throws
     {
         let group = SpendDashboardModel.CurrencyGroup(
@@ -568,16 +600,10 @@ struct ShareStatsProviderModelsTests {
         let provider = try #require(payload.providers.first)
         let text = ShareStatsFormatting.text(payload)
 
-        #expect(provider.models.isEmpty == !tokenAttributionComplete)
-        #expect(provider.unpricedTokens == (tokenAttributionComplete ? 400 : nil))
-        if tokenAttributionComplete {
-            #expect(provider.models.map(\.modelName) == ["GPT-4o", "Gemini 2.5 Flash"])
-            #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$12.00 known + 400 unpriced tokens")
-            #expect(text.contains("  Gemini 2.5 Flash · 40% · 400 tokens · no price"))
-        } else {
-            #expect(!text.contains("unpriced tokens"))
-            #expect(text.contains("Model detail unavailable"))
-        }
+        #expect(provider.models.map(\.modelName) == ["GPT-4o", "Gemini 2.5 Flash"])
+        #expect(provider.unpricedTokens == 400)
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$12.00 known + 400 unpriced tokens")
+        #expect(text.contains("  Gemini 2.5 Flash · 40% · 400 tokens · no price"))
     }
 
     @Test
@@ -594,6 +620,56 @@ struct ShareStatsProviderModelsTests {
         #expect(provider.models.first?.totalTokens == 300)
         #expect(provider.unpricedTokens == 200)
         #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$1.00 known + 200 unpriced tokens")
+        let mixedModel = try #require(provider.models.first)
+        #expect(!ShareStatsFormatting.modelValue(mixedModel, currencyCode: "USD").contains("no price"))
+    }
+
+    @Test
+    func `mixed rollup does not label its priced tokens as having no price`() throws {
+        let payload = try #require(ShareStatsBuilder.make(model: Self.dashboard(
+            providers: [Self.provider(.codex, tokens: 1000, cost: 100)],
+            models: [
+                Self.model(.codex, "gpt-4o", tokens: 500, cost: 10),
+                Self.model(.codex, "gpt-4o-mini", tokens: 300, cost: 5),
+                Self.model(.codex, "o3", tokens: 100, cost: 85),
+                Self.model(.codex, "o4-mini", tokens: 100, cost: nil),
+            ])))
+        let provider = try #require(payload.providers.first)
+        let rollup = try #require(provider.models.last)
+
+        #expect(rollup.otherModelCount == 2)
+        #expect(rollup.totalTokens == 200)
+        #expect(rollup.effectiveUnpricedTokens == 100)
+        #expect(provider.unpricedTokens == 100)
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$100.00 known + 100 unpriced tokens")
+        #expect(!ShareStatsFormatting.modelValue(rollup, currencyCode: "USD").contains("no price"))
+        #expect(!ShareStatsFormatting.text(payload).contains("200 tokens · no price"))
+    }
+
+    @Test
+    func `priced and unpriced shared model overlap keeps known dollars without a no price claim`() throws {
+        let payload = try #require(ShareStatsBuilder.make(
+            model: Self.dashboard(
+                providers: [
+                    Self.provider(.grok, tokens: 600, cost: nil),
+                    Self.provider(.cursor, tokens: 400, cost: 10),
+                ],
+                models: [
+                    Self.model(.grok, "grok-4-fast", tokens: 600, cost: nil),
+                    Self.model(.cursor, "x-ai/grok-4-fast", tokens: 400, cost: 10),
+                ]),
+            sharedPoolGroupIDs: [.grok: "proven-pool", .cursor: "proven-pool"]))
+        let provider = try #require(payload.providers.first)
+        let overlap = try #require(provider.models.first)
+
+        #expect(provider.totalTokens == 600)
+        #expect(provider.estimatedCost == 10)
+        #expect(payload.currencies.first?.estimatedCost == 10)
+        #expect(provider.unpricedTokens == 600)
+        #expect(overlap.effectiveUnpricedTokens == 600)
+        #expect(ShareStatsFormatting.providerTotal(provider, days: 30) == "~$10.00 known + ~600 unpriced tokens")
+        #expect(ShareStatsFormatting.modelValue(overlap, currencyCode: "USD") == "~600 tokens")
+        #expect(!ShareStatsFormatting.text(payload).contains("600 tokens · no price"))
     }
 
     @Test

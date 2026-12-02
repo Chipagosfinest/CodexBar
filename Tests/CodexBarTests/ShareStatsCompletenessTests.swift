@@ -57,6 +57,103 @@ struct ShareStatsCompletenessTests {
     }
 
     @Test
+    func `real Grok snapshot shape preserves another providers coherent unpriced models`() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        // The scanner exposes names but no per-model attribution, even when the names are known.
+        let grok = GrokLocalSessionSummary(
+            sessionCount: 1,
+            totalTokens: 6_000_000,
+            lastSessionAt: Self.now,
+            primaryModel: "grok-4-fast",
+            models: ["grok-4-fast"],
+            daily: [.init(date: "2026-07-16", totalTokens: 6_000_000, sessionCount: 1, models: ["grok-4-fast"])],
+            scannedAt: Self.now)
+        let grokSnapshot = try #require(grok.toCostUsageTokenSnapshot(historyDays: 7))
+        #expect(grokSnapshot.daily.first?.modelBreakdowns == nil)
+        #expect(grokSnapshot.daily.first?.costUSD == nil)
+        let antigravity = CostUsageTokenSnapshot(
+            sessionTokens: nil,
+            sessionCostUSD: nil,
+            last30DaysTokens: 76_700_000,
+            last30DaysCostUSD: 16.37,
+            historyDays: 7,
+            historyCoverageIsEstablished: true,
+            costProvenance: .listPriceEstimate,
+            daily: [.init(
+                date: "2026-07-16",
+                inputTokens: nil,
+                outputTokens: nil,
+                totalTokens: 76_700_000,
+                costUSD: 16.37,
+                modelsUsed: nil,
+                modelBreakdowns: [
+                    .init(modelName: "gpt-4o", costUSD: 16.37, totalTokens: 23_400_000),
+                    .init(modelName: "gemini-2.5-flash", costUSD: nil, totalTokens: 53_300_000),
+                ])],
+            updatedAt: Self.now)
+        let dashboard = SpendDashboardModel.build(
+            inputs: [
+                .init(provider: .grok, displayName: "Grok", snapshot: grokSnapshot),
+                .init(provider: .antigravity, displayName: "Antigravity", snapshot: antigravity),
+                Self.input(provider: .cursor, name: "Cursor", model: "gpt-4o", tokens: 10_000_000, cost: 50),
+            ],
+            requestedDays: 7,
+            now: Self.now,
+            calendar: calendar)
+        let group = try #require(dashboard.groups.first)
+        #expect(group.modelTokenAttributionCompleteness == .incomplete)
+        #expect(group.incompleteModelProviders.contains(.grok))
+        #expect(group.incompleteModelProviders.contains(.antigravity))
+        #expect(!group.models.contains { $0.provider == .grok })
+        let payload = try #require(ShareStatsBuilder.make(
+            model: dashboard,
+            sharedPoolGroupIDs: [.grok: "share-presentation", .cursor: "share-presentation"]))
+        let anti = try #require(payload.providers.first { $0.provider == .antigravity })
+        let pool = try #require(payload.providers.first { $0.isSharedPool })
+
+        #expect(anti.models.count == 2)
+        #expect(anti.unpricedTokens == 53_300_000)
+        #expect(ShareStatsFormatting.providerTotal(anti, days: 7) == "~$16.37 known + 53.3M unpriced tokens")
+        #expect(pool.unpricedTokens == 6_000_000)
+        #expect(pool.tokensUsedMaxNotSum)
+        #expect(pool.models.contains { $0.modelName == "GPT-4o" && $0.totalTokens == 10_000_000 })
+        #expect(ShareStatsFormatting.providerTotal(pool, days: 7).contains("6M unpriced tokens"))
+    }
+
+    @Test(arguments: ["agree", "conflict", "one-known", "none-known"])
+    func `shared pool plan is shown only when all known member plans agree`(_ scenario: String) throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let dashboard = SpendDashboardModel.build(
+            inputs: [
+                Self.input(provider: .cursor, name: "Cursor", model: "gpt-4o", tokens: 400, cost: 4),
+                Self.input(provider: .grok, name: "Grok", model: "grok-4-fast", tokens: 600, cost: nil),
+            ],
+            requestedDays: 7,
+            now: Self.now,
+            calendar: calendar)
+        // The builder consumes already validated plan labels; these fixtures exercise its agreement rule.
+        let pro = try #require(Self.plan(rawName: "pro"))
+        let ultra = try #require(Self.plan(rawName: "ultra"))
+        var plans: [String: ShareStatsSubscriptionName] = [:]
+        if scenario != "none-known" {
+            plans["Cursor"] = pro
+        }
+        if scenario == "agree" || scenario == "conflict" {
+            plans["Grok"] = scenario == "agree" ? pro : ultra
+        }
+        let payload = try #require(ShareStatsBuilder.make(
+            model: dashboard,
+            subscriptionNames: plans,
+            sharedPoolGroupIDs: [.grok: "share-presentation", .cursor: "share-presentation"]))
+        let pool = try #require(payload.providers.first)
+
+        #expect(pool.isSharedPool)
+        #expect(pool.subscriptionName == (["agree", "one-known"].contains(scenario) ? pro.displayName : nil))
+    }
+
+    @Test
     func `one incomplete account excludes only its provider`() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
@@ -226,6 +323,20 @@ struct ShareStatsCompletenessTests {
                     totalTokens: tokens,
                     incompleteRequestCount: incomplete)] : nil)],
             updatedAt: self.now))
+    }
+
+    private static func plan(rawName: String) -> ShareStatsSubscriptionName? {
+        ShareStatsSubscriptionName.from(
+            snapshot: UsageSnapshot(
+                primary: nil,
+                secondary: nil,
+                updatedAt: self.now,
+                identity: ProviderIdentitySnapshot(
+                    providerID: UsageProvider.cursor.instanceID,
+                    accountEmail: nil,
+                    accountOrganization: nil,
+                    loginMethod: rawName)),
+            provider: .cursor)
     }
 
     private static let now = Date(timeIntervalSince1970: 1_784_179_200)

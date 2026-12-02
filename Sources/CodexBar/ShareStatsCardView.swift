@@ -264,15 +264,36 @@ private struct ShareStatsProviderBlock: View {
         }
     }
 
-    private var providerLabel: Text {
-        let name = Text(self.provider.displayTitle)
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-        let plan = Text(self.provider.subscriptionName.map { " · \($0)" } ?? "")
-            .font(.system(size: 14, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
-        let pool = Text(self.provider.isSharedPool ? L(" · shared pool") : "")
+    @ViewBuilder
+    private var providerLabel: some View {
+        if self.provider.isSharedPool {
+            ViewThatFits(in: .horizontal) {
+                self.providerTitle(includePlan: true)
+                    .fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 0) {
+                    self.providerTitle(includePlan: false, includePool: false)
+                    self.sharedPoolLabel
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        } else {
+            self.providerTitle(includePlan: true)
+        }
+    }
+
+    private var sharedPoolLabel: Text {
+        Text(L(" · shared pool"))
             .font(.system(size: 13.5, weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
+    }
+
+    private func providerTitle(includePlan: Bool, includePool: Bool = true) -> Text {
+        let name = Text(self.provider.displayTitle)
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+        let plan = Text(includePlan ? self.provider.subscriptionName.map { " · \($0)" } ?? "" : "")
+            .font(.system(size: 14, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+        let pool = self.provider.isSharedPool && includePool ? self.sharedPoolLabel : Text("")
         return Text("\(name)\(plan)\(pool)")
     }
 
