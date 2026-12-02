@@ -193,6 +193,12 @@ enum CompactMetricFormatter {
     }
 
     static func costMetricLabel(_ label: String, provider: ProviderInstanceID) -> String {
+        // Provider-specific by design: Grok widget amounts are CLI-recorded spend, not billing totals.
+        if provider == .grok {
+            let suffix = " · Grok CLI recorded spend · not a bill"
+            let period = label.hasSuffix(suffix) ? String(label.dropLast(suffix.count)) : label
+            return self.localizedPeriod(period) + suffix
+        }
         // Provider-specific by design: old Codex widget timelines lack the API-estimate billing disclaimer.
         guard provider == .codex else { return W("%@ cost", self.localizedPeriod(label)) }
         // Snapshots written by older app versions contain the English estimate suffix.

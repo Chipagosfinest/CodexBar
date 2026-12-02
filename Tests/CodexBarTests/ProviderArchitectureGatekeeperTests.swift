@@ -3008,10 +3008,10 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+WidgetSnapshot.swift",
             anchor: "case .bedrock, .mistral: \"Latest billing day\"",
-            expectedProviderIDs: ["bedrock", "codex", "mistral"],
-            expectedReferenceCount: 3,
-            expectedReferenceFingerprint: ["bedrock@0", "mistral@0", "codex@5"],
-            reason: "This exact app-runtime bridge coordinates provider-owned state through the shared controller."),
+            expectedProviderIDs: ["bedrock", "codex", "grok", "mistral"],
+            expectedReferenceCount: 4,
+            expectedReferenceFingerprint: ["bedrock@0", "mistral@0", "codex@6", "grok@7"],
+            reason: "Widget labels preserve provider billing-day periods and Codex/Grok cost-source disclaimers."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+WidgetSnapshot.swift",
             occurrence: 2,

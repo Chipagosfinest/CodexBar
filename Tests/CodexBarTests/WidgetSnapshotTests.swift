@@ -76,6 +76,9 @@ struct WidgetSnapshotTests {
         #expect(codex?.sessionLabel == "Today API est. · not billed")
         let period = historyLabel ?? (historyDays == 1 ? "Today" : "30d")
         #expect(codex?.last30DaysLabel == "\(period) API est. · not billed")
+        let grok = UsageStore.widgetTokenUsageSummary(from: snapshot, provider: .grok)
+        #expect(grok?.sessionLabel == "Today · Grok CLI recorded spend · not a bill")
+        #expect(grok?.last30DaysLabel == "\(period) · Grok CLI recorded spend · not a bill")
         #expect(claude?.sessionLabel == "Today")
         #expect(claude?.last30DaysLabel == period)
         for provider in [UsageProvider.bedrock, .mistral] {

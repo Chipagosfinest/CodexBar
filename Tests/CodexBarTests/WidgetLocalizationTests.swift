@@ -12,6 +12,18 @@ struct WidgetLocalizationTests {
         }
     }
 
+    @Test(arguments: ["en", "fa", "ar"])
+    func `Grok widget recorded spend keeps its billing disclaimer and localized period`(language: String) {
+        WidgetLocalizationOverride.$language.withValue(language) {
+            for (period, localized) in [("Today", W("Today")), ("30d", W("%dd", 30))] {
+                let label = CompactMetricFormatter.costMetricLabel(period, provider: .grok)
+                #expect(label == "\(localized) · Grok CLI recorded spend · not a bill")
+                #expect(CompactMetricFormatter.costMetricLabel(
+                    period + " · Grok CLI recorded spend · not a bill", provider: .grok) == label)
+            }
+        }
+    }
+
     @Test
     func `widget period keys remain translatable independently of the app language`() throws {
         let snapshot = CostUsageTokenSnapshot(
