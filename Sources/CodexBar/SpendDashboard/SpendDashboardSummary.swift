@@ -19,9 +19,10 @@ struct SpendDashboardSummary: View {
                 SpendSummaryValue(
                     title: L("Tracked tokens"),
                     value: spendDashboardGroupTokenText(self.group))
-                if let metered = self.group.meteredCost {
+                // Grok-only groups already title the primary total "Recorded spend"; skip the duplicate metered tile.
+                if let metered = self.group.meteredCost, self.isGrokOnlyRecordedGroup == false {
                     SpendSummaryValue(
-                        title: self.isGrokOnlyRecordedGroup ? L("Recorded spend") : L("Plan metered"),
+                        title: L("Plan metered"),
                         value: UsageFormatter.currencyString(metered, currencyCode: self.group.currencyCode))
                 }
                 SpendSummaryValue(
