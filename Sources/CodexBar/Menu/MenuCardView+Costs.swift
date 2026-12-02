@@ -276,7 +276,7 @@ extension UsageMenuCardView.Model {
             }
             return "\(windowLabel): \(monthCost)"
         }()
-        // Vendor-recorded spend over the same window, separate from list-price estimates.
+        // Provider-specific by design: Grok's recorded spend must not inherit the Cursor-metered label.
         let meteredLine: String? = (tokensOnly ? nil : snapshot.meteredCostUSD).map {
             let amount = UsageFormatter.convertedCostString(
                 $0,

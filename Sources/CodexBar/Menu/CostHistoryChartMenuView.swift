@@ -416,6 +416,7 @@ struct CostHistoryChartMenuView: View {
     {
         let incomplete = UsageFormatter.incompleteUsageNote(incompleteCount)
         let source = Self.estimateDisclaimer(provider: provider, daily: daily)
+        // Provider-specific by design: Grok must disclose recorded-spend provenance alongside incomplete usage.
         guard provider == .grok else { return incomplete ?? source }
         let notes = [source, incomplete].compactMap(\.self)
         return notes.isEmpty ? nil : notes.joined(separator: " · ")
@@ -1089,7 +1090,7 @@ struct CostHistoryChartMenuView: View {
     }
 
     private func costCoverageString(_ value: Double, daily: [DailyEntry]) -> String {
-        // Missing prices do not imply incomplete token counts. Keep their monetary subtotal visibly bounded.
+        // Provider-specific by design: Grok's unpriced turns bound recorded dollars without losing token counts.
         let isLowerBound = self.provider == .grok && daily.contains { ($0.unpricedRequestCount ?? 0) > 0 }
         return (isLowerBound ? "≥ " : "") + self.costString(value)
     }

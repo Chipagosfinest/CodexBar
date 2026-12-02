@@ -519,7 +519,7 @@ public struct CostUsageFetcher: Sendable {
 
         let clampedHistoryDays = max(1, historyDays)
 
-        // Grok records turn costs directly; never apply model list prices or fetch billing credentials.
+        // Provider-specific by design: Grok reads recorded turn costs without model pricing or billing credentials.
         if provider == .grok {
             let summary = try await GrokLocalSessionScanner.summarizeOffMainThread(
                 env: environment, lookbackDays: clampedHistoryDays, now: now)

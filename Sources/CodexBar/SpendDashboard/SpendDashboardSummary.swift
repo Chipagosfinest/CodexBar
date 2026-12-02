@@ -70,6 +70,7 @@ struct SpendDashboardSummary: View {
     }
 
     private var metadata: some View {
+        // Provider-specific by design: groups containing Grok dollars must retain its not-a-bill disclaimer.
         Text(
             "\(spendDashboardCoverageChipText(self.group.coverage)) · "
                 + spendDashboardProvenanceText(self.group.provenance)

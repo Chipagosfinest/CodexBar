@@ -280,7 +280,7 @@ extension SpendDashboardModel {
         }
     }
 
-    /// These local ledgers can retain priced subtotals beside explicitly unpriced rows.
+    /// Provider-specific by design: Codex, Cursor, and Grok ledgers retain priced subtotals beside unpriced rows.
     static func hasExplicitlyUnpriceableLedgerCost(
         _ provider: ProviderInstanceID,
         _ entry: CostUsageDailyReport.Entry) -> Bool
