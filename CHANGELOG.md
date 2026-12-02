@@ -5,6 +5,7 @@
 ### Changed
 
 - Usage & Spend: group shared snapshots by top providers with privacy-safe model names, token shares, and Other models rollups; retain providers without dollar or model detail and show estimates and local-data coverage beside totals.
+- Share Stats: count provider blocks, combine Grok and Cursor only with explicit unified-pool evidence, mark overlapping model token counts as estimates, and distinguish known spend from unpriced tokens in cards and copied statistics.
 
 ## 0.85.0 — 2026-11-21
 

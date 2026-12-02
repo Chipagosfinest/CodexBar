@@ -22,7 +22,7 @@ struct ShareStatsCardView: View {
                 .frame(height: 1)
                 .padding(.vertical, 17)
             self.rankings
-                .frame(height: 286, alignment: .top)
+                .frame(height: 306, alignment: .top)
             Spacer(minLength: 10)
             self.footer
         }
@@ -101,7 +101,7 @@ struct ShareStatsCardView: View {
         let hiddenCount = self.payload.currencies.count - min(self.payload.currencies.count, 2)
         return hiddenCount > 0
             ? L("+%d more currencies · see provider blocks", hiddenCount)
-            : ShareStatsFormatting.subscriptionSummary(count: self.payload.providers.count)
+            : ShareStatsFormatting.providerSummary(count: self.payload.providers.count)
             + L(" · native currencies kept separate")
     }
 
@@ -126,19 +126,26 @@ struct ShareStatsCardView: View {
             }
             .frame(height: 232, alignment: .topLeading)
             .padding(.bottom, 8)
-            HStack(spacing: 12) {
-                Text(L("Only aggregate usage, plan tier, and estimated spend are included."))
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if self.payload.providers.count > 4 {
-                    Text(L("+%d more", self.payload.providers.count - 4))
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 12) {
+                    Text(L("Only aggregate usage, plan tier, and estimated spend are included."))
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if self.payload.providers.count > 4 {
+                        Text(L("+%d more", self.payload.providers.count - 4))
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                    }
                 }
+                .frame(height: 17)
+                Text(L("Same model through another provider is listed under that provider."))
+                    .font(.system(size: 13.5, weight: .regular, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+                    .frame(height: 17)
             }
             .foregroundStyle(.secondary)
-            .frame(height: 17)
         }
     }
 
@@ -221,7 +228,8 @@ private struct ShareStatsProviderBlock: View {
                         ShareStatsProviderModelRow(
                             model: model,
                             provider: self.provider,
-                            isFullWidth: self.isFullWidth)
+                            isFullWidth: self.isFullWidth,
+                            hasUnpricedModel: self.provider.models.prefix(3).contains { $0.estimatedCost == nil })
                     }
                 }
             }
@@ -246,6 +254,7 @@ private struct ShareStatsProviderBlock: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .truncationMode(.tail)
+                .layoutPriority(0)
             Spacer(minLength: 10)
             self.totalLabel
                 .monospacedDigit()
@@ -256,13 +265,15 @@ private struct ShareStatsProviderBlock: View {
     }
 
     private var providerLabel: Text {
-        let name = Text(self.provider.providerName)
+        let name = Text(self.provider.displayTitle)
             .font(.system(size: 16, weight: .semibold, design: .rounded))
-        guard let plan = self.provider.subscriptionName else { return name }
-        let planLabel = Text(" · \(plan)")
+        let plan = Text(self.provider.subscriptionName.map { " · \($0)" } ?? "")
             .font(.system(size: 14, weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
-        return Text("\(name)\(planLabel)")
+        let pool = Text(self.provider.isSharedPool ? L(" · shared pool") : "")
+            .font(.system(size: 13.5, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+        return Text("\(name)\(plan)\(pool)")
     }
 
     private var totalLabel: Text {
@@ -280,6 +291,7 @@ private struct ShareStatsProviderModelRow: View {
     let model: ShareStatsProviderModelPayload
     let provider: ShareStatsProviderPayload
     let isFullWidth: Bool
+    let hasUnpricedModel: Bool
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -301,15 +313,26 @@ private struct ShareStatsProviderModelRow: View {
                 .monospacedDigit()
                 .frame(width: self.isFullWidth ? 48 : 40, alignment: .trailing)
                 .padding(.trailing, self.isFullWidth ? 14 : 10)
-            Text(ShareStatsFormatting.modelValue(self.model, currencyCode: self.provider.currencyCode))
-                .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                .foregroundStyle(self.isOther ? .secondary : .primary)
+            self.valueLabel
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-                .frame(width: self.isFullWidth ? 118 : 102, alignment: .trailing)
+                .frame(
+                    width: self.hasUnpricedModel ? (self.isFullWidth ? 184 : 164) : (self.isFullWidth ? 118 : 102),
+                    alignment: .trailing)
         }
         .frame(height: self.isFullWidth ? 22 : 19)
+    }
+
+    private var valueLabel: Text {
+        let parts = ShareStatsFormatting.modelValueParts(self.model, currencyCode: self.provider.currencyCode)
+        let value = Text(parts.primary)
+            .font(.system(size: 13.5, weight: .medium, design: .rounded))
+            .foregroundStyle(self.isOther ? .secondary : .primary)
+        let tag = Text(parts.tag)
+            .font(.system(size: 13.5, weight: .regular, design: .rounded))
+            .foregroundStyle(.secondary)
+        return Text("\(value)\(tag)")
     }
 
     private var isOther: Bool {

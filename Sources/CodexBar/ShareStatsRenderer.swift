@@ -72,6 +72,6 @@ enum ShareStatsExporter {
     }
 
     private static func defaultFilename(_ payload: ShareStatsPayload) -> String {
-        "codexbar-subscriptions-last-\(payload.days)-days.png"
+        "codexbar-providers-last-\(payload.days)-days.png"
     }
 }

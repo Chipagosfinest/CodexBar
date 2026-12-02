@@ -2897,3 +2897,17 @@
 "~%@" = "~%@";
 "~%@ estimated" = "~%@ estimated";
 "~%@ tracked tokens" = "~%@ tracked tokens";
+
+/* Share Usage Snapshot v2 provider honesty, shared pools, and unpriced copy. */
+" (~%@ tokens)" = " (~%@ tokens)";
+" · no price" = " · no price";
+" · shared pool" = " · shared pool";
+" known + %@ unpriced tokens" = " known + %@ unpriced tokens";
+" known + ~%@ unpriced tokens" = " known + ~%@ unpriced tokens";
+"%@ + %@" = "%@ + %@";
+"%d providers" = "%d providers";
+"1 provider" = "1 provider";
+"My AI providers · all time" = "My AI providers · all time";
+"My AI providers · last %d days" = "My AI providers · last %d days";
+"Same model through another provider is listed under that provider." = "Same model through another provider is listed under that provider.";
+"~%@ tokens" = "~%@ tokens";

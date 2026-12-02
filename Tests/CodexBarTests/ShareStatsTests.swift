@@ -5,9 +5,9 @@ import Testing
 @testable import CodexBar
 
 struct ShareStatsTests {
-    @Test(arguments: [(0, "0 subscriptions"), (1, "1 subscription"), (2, "2 subscriptions"), (12, "12 subscriptions")])
-    func `subscription captions use the singular only for one subscription`(_ scenario: (Int, String)) {
-        #expect(ShareStatsFormatting.subscriptionSummary(count: scenario.0) == scenario.1)
+    @Test(arguments: [(0, "0 providers"), (1, "1 provider"), (2, "2 providers"), (12, "12 providers")])
+    func `provider captions use the singular only for one provider`(_ scenario: (Int, String)) {
+        #expect(ShareStatsFormatting.providerSummary(count: scenario.0) == scenario.1)
     }
 
     @Test
@@ -69,11 +69,114 @@ struct ShareStatsTests {
         let text = ShareStatsFormatting.text(payload)
 
         #expect(payload.days == SpendDashboardSource.scanDays)
-        #expect(text.contains("My AI subscriptions · all time"))
+        #expect(text.contains("My AI providers · all time"))
         #expect(text.contains("GBP: ~£12.00 estimated · coverage 10/all"))
         #expect(text.contains("Claude: ~£12.00 (300 tokens)"))
         #expect(!text.contains("last \(SpendDashboardSource.scanDays) days"))
         #expect(!text.contains("/\(SpendDashboardSource.scanDays) days"))
+    }
+
+    @Test(arguments: [false, true])
+    @MainActor
+    func `shared pool proof requires the explicit Cursor unified flag and both provider rows`(unified: Bool) {
+        let providers = [
+            SpendDashboardModel.ProviderRow(
+                id: "grok",
+                rank: 1,
+                provider: .grok,
+                displayName: "Grok",
+                totalTokens: 600,
+                totalCost: nil,
+                coveredDayCount: 30),
+            SpendDashboardModel.ProviderRow(
+                id: "cursor",
+                rank: 2,
+                provider: .cursor,
+                displayName: "Cursor",
+                totalTokens: 400,
+                totalCost: nil,
+                coveredDayCount: 30),
+        ]
+        let group = SpendDashboardModel.CurrencyGroup(
+            currencyCode: "USD",
+            providers: providers,
+            models: [],
+            dailyPoints: [],
+            totalTokens: 1000,
+            totalCost: nil,
+            coveredDayCount: 30,
+            chartDomain: Self.date...Self.date,
+            modelHistoryCompleteness: .complete)
+        let model = SpendDashboardModel(requestedDays: 30, groups: [group])
+        let snapshot = UsageSnapshot(
+            primary: nil, secondary: nil, cursorHasUnifiedWeeklyPool: unified, updatedAt: Self.date)
+        let proof = ShareStatsPayloadFactory.sharedPoolGroupIDs(model: model, cursorSnapshot: snapshot)
+
+        #expect(proof.isEmpty == !unified)
+        let payload = ShareStatsBuilder.make(model: model, sharedPoolGroupIDs: proof)
+        #expect(payload?.providers.count == (unified ? 1 : 2))
+        #expect(payload?.providers.contains(where: \.isSharedPool) == unified)
+        if unified {
+            #expect(proof.count == 2)
+            #expect(proof[.grok] == proof[.cursor])
+            #expect(proof[.grok]?.isEmpty == false)
+        }
+        #expect(ShareStatsPayloadFactory.sharedPoolGroupIDs(model: model, cursorSnapshot: nil).isEmpty)
+        #expect(ShareStatsPayloadFactory.sharedPoolGroupIDs(model: Self.dashboard, cursorSnapshot: snapshot).isEmpty)
+    }
+
+    @Test(arguments: ["cursor-only", "grok-only", "duplicate", "different-currencies"])
+    @MainActor
+    func `unified snapshot does not invent an unambiguous shared provider pair`(scenario: String) {
+        let grok = SpendDashboardModel.ProviderRow(
+            id: "grok",
+            rank: 1,
+            provider: .grok,
+            displayName: "Grok",
+            totalTokens: 600,
+            totalCost: nil,
+            coveredDayCount: 30)
+        let cursor = SpendDashboardModel.ProviderRow(
+            id: "cursor",
+            rank: 2,
+            provider: .cursor,
+            displayName: "Cursor",
+            totalTokens: 400,
+            totalCost: nil,
+            coveredDayCount: 30)
+        let providers = switch scenario {
+        case "cursor-only": [cursor]
+        case "grok-only": [grok]
+        case "duplicate": [grok, cursor, cursor]
+        default: [grok]
+        }
+        var groups = [SpendDashboardModel.CurrencyGroup(
+            currencyCode: "USD",
+            providers: providers,
+            models: [],
+            dailyPoints: [],
+            totalTokens: 1000,
+            totalCost: nil,
+            coveredDayCount: 30,
+            chartDomain: Self.date...Self.date,
+            modelHistoryCompleteness: .complete)]
+        if scenario == "different-currencies" {
+            groups.append(.init(
+                currencyCode: "GBP",
+                providers: [cursor],
+                models: [],
+                dailyPoints: [],
+                totalTokens: 400,
+                totalCost: nil,
+                coveredDayCount: 30,
+                chartDomain: Self.date...Self.date,
+                modelHistoryCompleteness: .complete))
+        }
+        let model = SpendDashboardModel(requestedDays: 30, groups: groups)
+        let snapshot = UsageSnapshot(
+            primary: nil, secondary: nil, cursorHasUnifiedWeeklyPool: true, updatedAt: Self.date)
+
+        #expect(ShareStatsPayloadFactory.sharedPoolGroupIDs(model: model, cursorSnapshot: snapshot).isEmpty)
     }
 
     @Test

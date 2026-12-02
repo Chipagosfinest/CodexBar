@@ -10,6 +10,19 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
     let estimatedCost: Double?
     let coveredDayCount: Int
     let models: [ShareStatsProviderModelPayload]
+    let sharedPoolGroupID: String?
+    let partnerProviderNames: [String]
+    let unpricedTokens: Int?
+    let tokensUsedMaxNotSum: Bool
+    let unpricedTokensUsedMaxNotSum: Bool
+
+    var isSharedPool: Bool {
+        self.sharedPoolGroupID != nil && !self.partnerProviderNames.isEmpty
+    }
+
+    var displayTitle: String {
+        self.partnerProviderNames.reduce(self.providerName) { L("%@ + %@", $0, $1) }
+    }
 
     init(
         provider: ProviderInstanceID,
@@ -19,7 +32,12 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
         totalTokens: Int?,
         estimatedCost: Double?,
         coveredDayCount: Int,
-        models: [ShareStatsProviderModelPayload] = [])
+        models: [ShareStatsProviderModelPayload] = [],
+        sharedPoolGroupID: String? = nil,
+        partnerProviderNames: [String] = [],
+        unpricedTokens: Int? = nil,
+        tokensUsedMaxNotSum: Bool = false,
+        unpricedTokensUsedMaxNotSum: Bool = false)
     {
         self.provider = provider
         self.providerName = providerName
@@ -29,6 +47,11 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
         self.estimatedCost = estimatedCost
         self.coveredDayCount = coveredDayCount
         self.models = models
+        self.sharedPoolGroupID = sharedPoolGroupID
+        self.partnerProviderNames = partnerProviderNames
+        self.unpricedTokens = unpricedTokens
+        self.tokensUsedMaxNotSum = tokensUsedMaxNotSum
+        self.unpricedTokensUsedMaxNotSum = unpricedTokensUsedMaxNotSum
     }
 }
 
@@ -37,6 +60,12 @@ struct ShareStatsProviderModelPayload: Sendable, Equatable {
     let totalTokens: Int
     let estimatedCost: Double?
     var otherModelCount: Int = 0
+    var usedMaxNotSum: Bool = false
+    var unpricedTokens: Int?
+
+    var effectiveUnpricedTokens: Int {
+        self.unpricedTokens ?? (self.estimatedCost == nil ? self.totalTokens : 0)
+    }
 }
 
 struct ShareStatsModelPayload: Sendable, Equatable {
@@ -311,11 +340,23 @@ enum ShareStatsSanitizer {
 enum ShareStatsBuilder {
     static func make(
         model: SpendDashboardModel,
-        subscriptionNames: [String: ShareStatsSubscriptionName] = [:]) -> ShareStatsPayload?
+        subscriptionNames: [String: ShareStatsSubscriptionName] = [:],
+        sharedPoolGroupIDs: [ProviderInstanceID: String] = [:]) -> ShareStatsPayload?
     {
+        var tokenSavings: [Int] = []
+        var costSavings: [Double] = []
+        let rankProvidersByCost = Set(model.groups.filter { !$0.providers.isEmpty }.map(\.currencyCode)).count == 1
         let providers = model.groups.flatMap { group in
-            group.providers.map { row in
-                ShareStatsProviderPayload(
+            let rows = group.providers.map { row in
+                let modelRows = group.models.filter { $0.provider == row.provider }
+                let hasFullModelDetail = group.selectedDay == nil
+                    // Missing prices do not invalidate an independently complete token breakdown.
+                    && (!group.incompleteModelProviders.contains(row.provider)
+                        || group.modelTokenAttributionCompleteness == .complete)
+                    && row.incompleteRequestCount == 0
+                    && (row.totalTokens ?? 0) > 0
+                    && group.providers.filter { $0.provider == row.provider }.count == 1
+                return ShareStatsProviderPayload(
                     provider: row.provider,
                     providerName: row.provider.firstPartyProvider == nil
                         ? ShareStatsSanitizer.providerName(row.displayName) ?? row.provider.rawValue : row.displayName,
@@ -324,15 +365,14 @@ enum ShareStatsBuilder {
                     totalTokens: row.totalTokens,
                     estimatedCost: self.finiteCost(row.totalCost),
                     coveredDayCount: row.coveredDayCount,
-                    models: group.selectedDay == nil
-                        && !group.incompleteModelProviders.contains(row.provider)
-                        && row.incompleteRequestCount == 0
-                        && (row.totalTokens ?? 0) > 0
-                        && group.providers.filter { $0.provider == row.provider }.count == 1
-                        ? self.providerModels(
-                            rows: group.models.filter { $0.provider == row.provider },
-                            provider: row.provider) : [])
+                    models: hasFullModelDetail ? self.providerModels(rows: modelRows, provider: row.provider) : [],
+                    sharedPoolGroupID: sharedPoolGroupIDs[row.provider],
+                    unpricedTokens: hasFullModelDetail ? self.unpricedTokens(rows: modelRows) : nil)
             }
+            let merged = self.sharedPools(rows, byCost: rankProvidersByCost)
+            tokenSavings.append(merged.tokenSavings)
+            costSavings.append(merged.costSavings)
+            return merged.providers
         }
         var hasPartialModels = false
         let sanitizedModels = model.groups.flatMap { group -> [ShareStatsModelPayload] in
@@ -402,15 +442,18 @@ enum ShareStatsBuilder {
                 return lhs.modelName < rhs.modelName
             }
         }
-        let currencies = model.groups.map {
+        let currencies = model.groups.enumerated().map { index, group in
             ShareStatsCurrencyPayload(
-                currencyCode: $0.currencyCode,
-                estimatedCost: self.finiteCost($0.totalCost),
-                coveredDayCount: $0.coveredDayCount,
-                isPartial: $0.hasPartialCost)
+                currencyCode: group.currencyCode,
+                estimatedCost: self.finiteCost(group.totalCost).map { max(0, $0 - costSavings[index]) },
+                coveredDayCount: group.coveredDayCount,
+                isPartial: group.hasPartialCost)
         }
-        let totalTokens = self.combinedTotalTokens(model.groups.map(\.totalTokens))
+        let totalTokens = self.combinedTotalTokens(model.groups.enumerated().map { index, group in
+            group.totalTokens.map { max(0, $0 - tokenSavings[index]) }
+        })
         let hasPartialTokens = model.groups.contains(where: \.hasPartialTokens)
+            || providers.contains(where: \.tokensUsedMaxNotSum)
         guard let periodGroup = model.groups.max(by: { $0.chartDomain.upperBound < $1.chartDomain.upperBound }) else {
             return nil
         }
@@ -421,7 +464,6 @@ enum ShareStatsBuilder {
         let periodEnd = periodGroup.calendar.startOfDay(for: lastIncludedInstant)
         // Choose one ordering for the whole list; mixing cost and token comparisons per pair
         // would make the comparator non-transitive when multiple currencies are present.
-        let rankProvidersByCost = Set(providers.map(\.currencyCode)).count == 1
         let payload = ShareStatsPayload(
             days: model.requestedDays,
             periodEnd: periodEnd,
@@ -467,24 +509,149 @@ enum ShareStatsBuilder {
             guard let tokens = CheckedSum.integers(entries.compactMap(\.totalTokens)) else { return [] }
             let label = provider == .claude && name.hasPrefix("Claude ") ? String(name.dropFirst(7)) : name
             models.append(.init(
-                modelName: label, totalTokens: tokens, estimatedCost: self.completeCost(entries.map(\.totalCost))))
-        }
-        models.sort {
-            $0.totalTokens == $1.totalTokens ? $0.modelName < $1.modelName : $0.totalTokens > $1.totalTokens
+                modelName: label,
+                totalTokens: tokens,
+                estimatedCost: self.completeCost(entries.map(\.totalCost)),
+                unpricedTokens: self.unpricedTokens(rows: entries)))
         }
         let redacted = rows.filter { ShareStatsSanitizer.modelName($0.modelName) == nil }
-        let needsRollup = models.count > 3 || !redacted.isEmpty
-        guard needsRollup else { return models }
-        let visible = Array(models.prefix(2))
-        let overflow = Array(models.dropFirst(2))
-        let otherCount = overflow.count + Set(redacted.map(\.modelName)).count
-        guard let tokens = CheckedSum.integers(overflow.map(\.totalTokens) + redacted.compactMap(\.totalTokens))
-        else { return [] }
-        return visible + [.init(
-            modelName: L("Other models (%d)", otherCount),
+        if !redacted.isEmpty {
+            guard let tokens = CheckedSum.integers(redacted.compactMap(\.totalTokens)) else { return [] }
+            let count = Set(redacted.map(\.modelName)).count
+            models.append(.init(
+                modelName: L("Other models (%d)", count),
+                totalTokens: tokens,
+                estimatedCost: self.completeCost(redacted.map(\.totalCost)),
+                otherModelCount: count,
+                unpricedTokens: self.unpricedTokens(rows: redacted)))
+        }
+        return models
+    }
+
+    private static func unpricedTokens(rows: [SpendDashboardModel.ModelRow]) -> Int? {
+        guard !rows.isEmpty, rows.allSatisfy({ ($0.totalTokens ?? -1) >= 0 && $0.incompleteRequestCount == 0 })
+        else { return nil }
+        return CheckedSum.integers(rows.filter { self.finiteCost($0.totalCost) == nil }.compactMap(\.totalTokens))
+    }
+
+    private static func rollup(_ models: [ShareStatsProviderModelPayload]) -> [ShareStatsProviderModelPayload] {
+        let named = models.filter { $0.otherModelCount == 0 }.sorted {
+            $0.totalTokens == $1.totalTokens ? $0.modelName < $1.modelName : $0.totalTokens > $1.totalTokens
+        }
+        let redacted = models.filter { $0.otherModelCount > 0 }
+        guard named.count > 3 || !redacted.isEmpty else { return named }
+        let overflow = Array(named.dropFirst(2)) + redacted
+        let count = overflow.reduce(0) { $0 + max(1, $1.otherModelCount) }
+        guard let tokens = CheckedSum.integers(overflow.map(\.totalTokens)) else { return [] }
+        return Array(named.prefix(2)) + [.init(
+            modelName: L("Other models (%d)", count),
             totalTokens: tokens,
-            estimatedCost: self.completeCost(overflow.map(\.estimatedCost) + redacted.map(\.totalCost)),
-            otherModelCount: otherCount)]
+            estimatedCost: self.completeCost(overflow.map(\.estimatedCost)),
+            otherModelCount: count,
+            usedMaxNotSum: overflow.contains(where: \.usedMaxNotSum),
+            unpricedTokens: CheckedSum.integers(overflow.map(\.effectiveUnpricedTokens)))]
+    }
+
+    private static func sharedPools(
+        _ rows: [ShareStatsProviderPayload],
+        byCost: Bool) -> (
+        providers: [ShareStatsProviderPayload],
+        tokenSavings: Int,
+        costSavings: Double)
+    {
+        let grouped = Dictionary(grouping: rows.filter { $0.sharedPoolGroupID != nil }) { $0.sharedPoolGroupID! }
+        var result: [ShareStatsProviderPayload] = []
+        var tokenSavings = 0
+        var costSavings = 0.0
+        var consumed: Set<String> = []
+        for row in rows.sorted(by: { self.providerPrecedes(
+            $0,
+            $1,
+            byCost: byCost) })
+        {
+            let members = row.sharedPoolGroupID.flatMap { grouped[$0] } ?? [row]
+            // Ambiguous account rows and different currencies never authorize collapsing a block.
+            let canMerge = members.count > 1 && Set(members.map(\.provider)).count == members.count
+                && Set(members.map(\.currencyCode)).count == 1
+            if canMerge, let id = row.sharedPoolGroupID {
+                guard consumed.insert(id).inserted else { continue }
+                let merged = self.mergePool(members.sorted { self.providerPrecedes(
+                    $0,
+                    $1,
+                    byCost: byCost) })
+                result.append(merged.provider)
+                tokenSavings += merged.tokenSavings
+                costSavings += merged.costSavings
+            } else {
+                result.append(.init(
+                    provider: row.provider,
+                    providerName: row.providerName,
+                    subscriptionName: row.subscriptionName,
+                    currencyCode: row.currencyCode,
+                    totalTokens: row.totalTokens,
+                    estimatedCost: row.estimatedCost,
+                    coveredDayCount: row.coveredDayCount,
+                    models: self.rollup(row.models),
+                    unpricedTokens: row.unpricedTokens))
+            }
+        }
+        return (result, tokenSavings, costSavings)
+    }
+
+    private static func mergePool(
+        _ members: [ShareStatsProviderPayload])
+        -> (
+            provider: ShareStatsProviderPayload,
+            tokenSavings: Int,
+            costSavings: Double)
+    {
+        let primary = members[0]
+        let hasFullModelDetail = members.allSatisfy { !$0.models.isEmpty || $0.totalTokens == 0 }
+        let poolModels = hasFullModelDetail ? members.flatMap(\.models) : []
+        let named = Dictionary(
+            grouping: poolModels.filter { $0.otherModelCount == 0 },
+            by: \.modelName)
+        var tokenSavings = 0
+        var costSavings = 0.0
+        var unpricedSavings = 0
+        var unpricedOverlap = false
+        let models = named.map { name, entries -> ShareStatsProviderModelPayload in
+            let tokens = entries.map(\.totalTokens).max() ?? 0
+            let unpriced = entries.map(\.effectiveUnpricedTokens).max() ?? 0
+            let costs = entries.compactMap(\.estimatedCost)
+            let cost = costs.max()
+            // Display-name overlap within a proven pool is uncertain: take MAX, never SUM.
+            // This is a conservative share projection, not request-identity scanner reconciliation.
+            tokenSavings += (CheckedSum.integers(entries.map(\.totalTokens)) ?? tokens) - tokens
+            costSavings += costs.reduce(0, +) - (cost ?? 0)
+            unpricedSavings += (CheckedSum.integers(entries.map(\.effectiveUnpricedTokens)) ?? unpriced) - unpriced
+            unpricedOverlap = unpricedOverlap || (entries.count > 1 && unpriced > 0)
+            return .init(
+                modelName: name,
+                totalTokens: tokens,
+                estimatedCost: costs.count == entries.count ? cost : nil,
+                usedMaxNotSum: entries.count > 1,
+                unpricedTokens: unpriced)
+        } + poolModels.filter { $0.otherModelCount > 0 }
+        let totalTokens = self.combinedTotalTokens(members.map(\.totalTokens)).map { max(0, $0 - tokenSavings) }
+        let knownCosts = members.compactMap(\.estimatedCost)
+        let cost = knownCosts.isEmpty ? nil : self.finiteCost(max(0, knownCosts.reduce(0, +) - costSavings))
+        let unpriced = hasFullModelDetail
+            ? self.combinedTotalTokens(members.map(\.unpricedTokens)).map { max(0, $0 - unpricedSavings) } : nil
+        return (.init(
+            provider: primary.provider,
+            providerName: primary.providerName,
+            subscriptionName: members.compactMap(\.subscriptionName).first,
+            currencyCode: primary.currencyCode,
+            totalTokens: totalTokens,
+            estimatedCost: cost,
+            coveredDayCount: members.map(\.coveredDayCount).min() ?? 0,
+            models: (totalTokens ?? 0) > 0 ? self.rollup(models) : [],
+            sharedPoolGroupID: primary.sharedPoolGroupID,
+            partnerProviderNames: members.dropFirst().map(\.providerName),
+            unpricedTokens: unpriced,
+            tokensUsedMaxNotSum: models.contains(where: \.usedMaxNotSum),
+            unpricedTokensUsedMaxNotSum: unpricedOverlap), tokenSavings, costSavings)
     }
 
     private static func completeCost(_ costs: [Double?]) -> Double? {
@@ -509,7 +676,25 @@ enum ShareStatsPayloadFactory {
     static func make(model: SpendDashboardModel, store: UsageStore) -> ShareStatsPayload? {
         ShareStatsBuilder.make(
             model: model,
-            subscriptionNames: self.subscriptionNames(model: model, store: store))
+            subscriptionNames: self.subscriptionNames(model: model, store: store),
+            sharedPoolGroupIDs: self.sharedPoolGroupIDs(model: model, cursorSnapshot: store.snapshot(for: .cursor)))
+    }
+
+    static func sharedPoolGroupIDs(
+        model: SpendDashboardModel,
+        cursorSnapshot: UsageSnapshot?) -> [ProviderInstanceID: String]
+    {
+        // Cursor's explicit unified-account flag proves the shared X entitlement for these two providers.
+        guard cursorSnapshot?.cursorHasUnifiedWeeklyPool == true else { return [:] }
+        let rows = model.groups.flatMap(\.providers)
+        let cursor = rows.filter { $0.provider == .cursor }
+        let grok = rows.filter { $0.provider == .grok }
+        guard cursor.count == 1, grok.count == 1,
+              model.groups.contains(where: { group in
+                  group.providers.contains { $0.provider == .cursor } && group.providers
+                      .contains { $0.provider == .grok }
+              }) else { return [:] }
+        return [.cursor: "x-subscription-shared-weekly", .grok: "x-subscription-shared-weekly"]
     }
 
     private static func subscriptionNames(
@@ -541,8 +726,8 @@ enum ShareStatsPayloadFactory {
 }
 
 enum ShareStatsFormatting {
-    static func subscriptionSummary(count: Int) -> String {
-        count == 1 ? L("1 subscription") : L("%d subscriptions", count)
+    static func providerSummary(count: Int) -> String {
+        count == 1 ? L("1 provider") : L("%d providers", count)
     }
 
     static func compactCount(_ value: Int) -> String {
@@ -584,8 +769,8 @@ enum ShareStatsFormatting {
 
     static func periodHeadline(_ payload: ShareStatsPayload) -> String {
         self.isAllTime(payload)
-            ? L("My AI subscriptions · all time")
-            : L("My AI subscriptions · last %d days", payload.days)
+            ? L("My AI providers · all time")
+            : L("My AI providers · last %d days", payload.days)
     }
 
     static func coverageFraction(covered: Int, payload: ShareStatsPayload) -> String {
@@ -603,11 +788,18 @@ enum ShareStatsFormatting {
         var secondary = ""
         if let cost = provider.estimatedCost, cost.isFinite, cost >= 0 {
             primary = L("~%@", self.currency(cost, code: provider.currencyCode))
-            if let tokens = provider.totalTokens {
-                secondary = L(" (%@ tokens)", self.compactCount(tokens))
+            if let unpriced = provider.unpricedTokens, unpriced > 0 {
+                secondary = provider.unpricedTokensUsedMaxNotSum
+                    ? L(" known + ~%@ unpriced tokens", self.compactCount(unpriced))
+                    : L(" known + %@ unpriced tokens", self.compactCount(unpriced))
+            } else if let tokens = provider.totalTokens {
+                secondary = provider.tokensUsedMaxNotSum
+                    ? L(" (~%@ tokens)", self.compactCount(tokens))
+                    : L(" (%@ tokens)", self.compactCount(tokens))
             }
         } else if let tokens = provider.totalTokens {
-            primary = L("%@ tokens", self.compactCount(tokens))
+            primary = provider.tokensUsedMaxNotSum
+                ? L("~%@ tokens", self.compactCount(tokens)) : L("%@ tokens", self.compactCount(tokens))
             secondary = L(" · no dollar data")
         } else {
             primary = L("Connected · no usage data")
@@ -629,11 +821,22 @@ enum ShareStatsFormatting {
         return parts.primary + parts.secondary
     }
 
-    static func modelValue(_ model: ShareStatsProviderModelPayload, currencyCode: String) -> String {
+    static func modelValueParts(
+        _ model: ShareStatsProviderModelPayload,
+        currencyCode: String) -> (primary: String, tag: String)
+    {
         if let cost = model.estimatedCost, cost.isFinite, cost >= 0 {
-            return L("~%@", self.currency(cost, code: currencyCode))
+            return (L("~%@", self.currency(cost, code: currencyCode)), "")
         }
-        return L("%@ tokens", self.compactCount(model.totalTokens))
+        let value = model.usedMaxNotSum
+            ? L("~%@ tokens", self.compactCount(model.totalTokens))
+            : L("%@ tokens", self.compactCount(model.totalTokens))
+        return (value, L(" · no price"))
+    }
+
+    static func modelValue(_ model: ShareStatsProviderModelPayload, currencyCode: String) -> String {
+        let parts = self.modelValueParts(model, currencyCode: currencyCode)
+        return parts.primary + parts.tag
     }
 
     static func modelShare(_ model: ShareStatsProviderModelPayload, providerTokens: Int?) -> Double {
@@ -665,7 +868,8 @@ enum ShareStatsFormatting {
         for provider in payload.providers.prefix(4) {
             let subscription = provider.subscriptionName.map { " · \($0)" } ?? ""
             let total = self.providerTotal(provider, days: payload.days, compactCoverage: false)
-            lines.append("\(provider.providerName)\(subscription): \(total)")
+            let pool = provider.isSharedPool ? L(" · shared pool") : ""
+            lines.append("\(provider.displayTitle)\(subscription)\(pool): \(total)")
             if provider.models.isEmpty {
                 lines.append("  " + L("Model detail unavailable"))
             } else {
@@ -678,6 +882,7 @@ enum ShareStatsFormatting {
         }
         if payload.providers.count > 4 { lines.append(L("+%d more", payload.providers.count - 4)) }
         lines.append("")
+        lines.append(L("Same model through another provider is listed under that provider."))
         lines.append(L("Generated locally by CodexBar · Data through %@", self.dataThrough(payload)))
         return lines.joined(separator: "\n")
     }

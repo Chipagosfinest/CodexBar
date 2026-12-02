@@ -11,6 +11,7 @@ struct ShareStatsCompletenessTests {
         let group = try #require(model.groups.first)
         let payload = try #require(ShareStatsBuilder.make(model: model))
         let isPartial = scenario != "complete"
+        let lacksTokenDetail = ["incomplete", "missing-models"].contains(scenario)
 
         #expect(model.groups.count == 1)
         #expect(group.currencyCode == "USD")
@@ -44,10 +45,15 @@ struct ShareStatsCompletenessTests {
         #expect(!text.contains("Top models"))
         #expect(text.contains("  GPT-4o · 100% · ~$3.00"))
         #expect(text.contains("  Sonnet 4 · 100% · ~$2.00"))
-        #expect(text.contains("  Gemini 2.5 Flash") == !isPartial)
+        #expect(text.contains("  Gemini 2.5 Flash") == !lacksTokenDetail)
         let incomplete = try #require(payload.providers.first { $0.provider == .antigravity })
-        #expect(incomplete.models.isEmpty == isPartial)
-        #expect(text.contains("Model detail unavailable") == isPartial)
+        #expect(incomplete.models.isEmpty == lacksTokenDetail)
+        #expect(text.contains("Model detail unavailable") == lacksTokenDetail)
+        if scenario == "unpriced" {
+            #expect(group.modelTokenAttributionCompleteness == .complete)
+            #expect(incomplete.unpricedTokens == 100)
+            #expect(text.contains("  Gemini 2.5 Flash · 100% · 100 tokens · no price"))
+        }
     }
 
     @Test
