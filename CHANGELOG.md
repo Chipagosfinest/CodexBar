@@ -8,7 +8,7 @@
 - Share Stats: count provider blocks, combine Grok and Cursor only with explicit unified-pool evidence, mark overlapping model token counts as estimates, and distinguish known spend from unpriced tokens in cards and copied statistics.
 ### Added
 
-- Grok: read CLI `costUsdTicks` as vendor-recorded USD spend, labeled as not a bill, with partial coverage for unpriced turns.
+- Grok: read CLI `costUsdTicks` as vendor-recorded USD spend, labeled as not a bill, with partial coverage for unpriced turns. Thanks @Chipagosfinest!
 
 ## 0.85.0 — 2026-11-21
 

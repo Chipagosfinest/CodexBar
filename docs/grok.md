@@ -173,7 +173,7 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
      ticks leave that turn unpriced. CodexBar never fills those gaps with model list prices.
    - Daily and window totals include only priced turns. Mixed history retains known dollars with explicit
      priced/unpriced coverage and a partial-history label; a day with no priced turns has no dollar value.
-     The menu card, cost chart, Usage & Spend, and `codexbar cost --provider grok` label this recorded spend,
+     The menu card, cost chart, Usage & Spend, widgets, and `codexbar cost --provider grok` label this recorded spend,
      not a bill. Use `--json` for vendor-metered provenance and coverage counts.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
