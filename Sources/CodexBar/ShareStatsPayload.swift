@@ -9,6 +9,34 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
     let totalTokens: Int?
     let estimatedCost: Double?
     let coveredDayCount: Int
+    let models: [ShareStatsProviderModelPayload]
+
+    init(
+        provider: ProviderInstanceID,
+        providerName: String,
+        subscriptionName: String?,
+        currencyCode: String,
+        totalTokens: Int?,
+        estimatedCost: Double?,
+        coveredDayCount: Int,
+        models: [ShareStatsProviderModelPayload] = [])
+    {
+        self.provider = provider
+        self.providerName = providerName
+        self.subscriptionName = subscriptionName
+        self.currencyCode = currencyCode
+        self.totalTokens = totalTokens
+        self.estimatedCost = estimatedCost
+        self.coveredDayCount = coveredDayCount
+        self.models = models
+    }
+}
+
+struct ShareStatsProviderModelPayload: Sendable, Equatable {
+    let modelName: String
+    let totalTokens: Int
+    let estimatedCost: Double?
+    var otherModelCount: Int = 0
 }
 
 struct ShareStatsModelPayload: Sendable, Equatable {
@@ -84,7 +112,7 @@ struct ShareStatsPayload: Sendable, Equatable {
     }
 
     var modelRankingDetail: String {
-        self.hasPartialModels ? L("PARTIAL") : L("BY USAGE")
+        L("MODELS BY % OF PROVIDER TOKENS")
     }
 
     var hasShareableData: Bool {
@@ -133,57 +161,104 @@ enum ShareStatsSanitizer {
     }
 
     static func modelName(_ rawValue: String) -> String? {
+        // Only a terminal public date suffix may contain @; emails still fail the whole-input guard.
+        let dateless = rawValue.replacingOccurrences(
+            of: #"@\d{8}$"#, with: "", options: .regularExpression)
         guard let value = self.safeLabel(
-            rawValue,
-            maximumLength: 72,
-            maximumWords: 3,
-            requireModelShape: true)
+            dateless, maximumLength: 72, maximumWords: 3, requireModelShape: true)
         else { return nil }
-
         let normalized = value.lowercased()
         guard !normalized.contains("://"), !normalized.contains("\\") else { return nil }
-        // Gateways add one namespace; shared output still uses fixed public family labels.
         let components = normalized.split(separator: "/", omittingEmptySubsequences: false)
+        let gateways: Set = [
+            "anthropic", "openai", "x-ai", "xai", "google", "bedrock", "openrouter", "vertexai",
+            "deepseek", "meta-llama", "meta", "qwen", "mistralai", "amazon", "minimax", "z-ai", "moonshotai",
+            "cohere", "perplexity", "microsoft", "cursor",
+        ]
         let model: String
         switch components.count {
         case 1: model = normalized
-        case 2 where !components[0].isEmpty && !components[1].isEmpty:
+        case 2 where gateways.contains(String(components[0])) && !components[1].isEmpty:
             model = String(components[1])
         default: return nil
         }
         let regionalPrefixes = ["us.", "eu.", "apac.", "global."]
-        let familyName = regionalPrefixes.first { model.hasPrefix($0) }.map {
+        var name = regionalPrefixes.first { model.hasPrefix($0) }.map {
             String(model.dropFirst($0.count))
         } ?? model
-        let publicModelFamilies: [(prefixes: [String], label: String)] = [
-            (["amazon.nova-", "nova-"], "Amazon Nova"),
-            (["anthropic.claude-", "claude-", "claude "], "Claude"),
-            (["chatgpt-", "gpt-"], "GPT"),
-            (["codex-"], "Codex"),
-            (["command-"], "Command"),
-            (["dall-e-"], "DALL-E"),
-            (["deepseek-"], "DeepSeek"),
-            (["codestral-", "devstral-", "magistral-", "mistral-", "mistral ", "mistral.", "mixtral-"], "Mistral"),
-            (["gemma-"], "Gemma"),
-            (["google.gemini-", "gemini-", "gemini "], "Gemini"),
-            (["glm-"], "GLM"),
-            (["grok-"], "Grok"),
-            (["kimi-", "moonshot-"], "Kimi"),
-            (["meta.llama", "llama-", "llama "], "Llama"),
-            (["minimax-"], "MiniMax"),
-            (["o1"], "o1"),
-            (["o3"], "o3"),
-            (["o4"], "o4"),
-            (["phi-"], "Phi"),
-            (["qwen"], "Qwen"),
-            (["sonar-"], "Sonar"),
-            (["text-embedding-"], "OpenAI Embeddings"),
-            (["tts-"], "OpenAI TTS"),
-            (["whisper-"], "Whisper"),
+        // Repeatedly remove only known transport decorations, never arbitrary trailing text.
+        let suffix = #"(?:-\d{8}|-\d{4}-\d{2}-\d{2}|:free|:online|:nitro|-v\d+:\d+|-latest|-low|-medium|-high|-xhigh)$"#
+        while let range = name.range(of: suffix, options: .regularExpression) {
+            name.removeSubrange(range)
+        }
+        if name.hasPrefix("anthropic.") { name.removeFirst("anthropic.".count) }
+        if name.hasPrefix("google.") { name.removeFirst("google.".count) }
+        if name.hasPrefix("meta.") { name.removeFirst("meta.".count) }
+        return self.publicModelName(name)
+    }
+
+    private static func publicModelName(_ name: String) -> String? {
+        // A public family prefix alone is insufficient: custom suffixes can contain private project names.
+        let version = #"[0-9]+(?:[.-][0-9]+)*"#
+        if name.range(of: #"^claude-(?:opus|sonnet|haiku)-"# + version + "$", options: .regularExpression) != nil {
+            let parts = name.split(separator: "-")
+            return "Claude " + parts[1].capitalized + " " + parts.dropFirst(2).joined(separator: ".")
+        }
+        if name.range(of: "^claude-" + version + #"-(?:opus|sonnet|haiku)$"#, options: .regularExpression) != nil {
+            let parts = name.split(separator: "-")
+            return "Claude " + parts.last!.capitalized + " " + parts.dropFirst().dropLast().joined(separator: ".")
+        }
+        if name.range(
+            of: #"^(?:gpt|chatgpt)-[0-9]+(?:\.[0-9]+)*(?:o)?(?:-(?:codex|mini|nano|turbo|chat|pro|preview))*$"#,
+            options: .regularExpression) != nil
+        {
+            let parts = name.split(separator: "-").dropFirst()
+            return "GPT-" + parts.enumerated().map { $0.offset == 0 ? String($0.element) : $0.element.capitalized }
+                .joined(separator: " ")
+        }
+        if name.range(of: #"^o[134](?:-(?:mini|pro|preview))*$"#, options: .regularExpression) != nil { return name }
+        let families: [(prefix: String, label: String, variants: String)] = [
+            ("gemini-", "Gemini", "pro|flash|lite|neon|preview|exp"),
+            ("grok-", "Grok", "fast|code|mini|beta|reasoning|non|vision"),
+            ("composer-", "Composer", ""),
+            ("codex-", "Codex", "mini|preview"),
+            ("amazon.nova-", "Amazon Nova", "lite|pro|micro|premier"),
+            ("nova-", "Amazon Nova", "lite|pro|micro|premier"),
+            ("deepseek-", "DeepSeek", #"chat|reasoner|r1|v[0-9]+(?:\.[0-9]+)*|distill|lite|flash"#),
+            ("llama-", "Llama", "instruct|scout|maverick|vision|b|e"),
+            ("llama", "Llama", "instruct|scout|maverick|vision|b|e"),
+            ("qwen-", "Qwen", "plus|turbo|max|coder|thinking|instruct|b|a"),
+            ("qwen", "Qwen", "plus|turbo|max|coder|thinking|instruct|b|a"),
+            ("minimax-", "MiniMax", #"m[0-9]+(?:\.[0-9]+)*|text|chat"#),
+            ("glm-", "GLM", "air|flash|plus|turbo"),
+            ("kimi-", "Kimi", #"k[0-9]+(?:\.[0-9]+)*|thinking|turbo"#),
+            ("moonshot-", "Kimi", "v1|k"),
+            ("mistral-", "Mistral", "large|small|medium|nemo|instruct"),
+            ("mixtral-", "Mixtral", "instruct|b|x"),
+            ("codestral-", "Codestral", ""),
+            ("devstral-", "Devstral", "small|medium"),
+            ("magistral-", "Magistral", "small|medium"),
+            ("gemma-", "Gemma", "b|it"),
+            ("phi-", "Phi", "mini|medium|instruct"),
+            ("command-", "Command", "r|plus|a"),
+            ("sonar-", "Sonar", "pro|reasoning|deep|research"),
+            ("dall-e-", "DALL-E", ""),
+            ("text-embedding-", "OpenAI Embeddings", "small|large|ada"),
+            ("tts-", "OpenAI TTS", "hd"),
+            ("whisper-", "Whisper", ""),
         ]
-        return publicModelFamilies.first { family in
-            family.prefixes.contains(where: familyName.hasPrefix)
-        }?.label
+        for family in families where name.hasPrefix(family.prefix) {
+            let tail = String(name.dropFirst(family.prefix.count)).replacingOccurrences(
+                of: #"^([0-9]+)-([0-9]+)(?=-|$)"#, with: "$1.$2", options: .regularExpression)
+            let numeric = #"[0-9]+(?:\.[0-9]+)*(?:b|x[0-9]+b|a[0-9]+b)?"#
+            let allowed = family.variants.isEmpty ? numeric : "(?:" + numeric + "|" + family.variants + ")"
+            guard tail.range(of: "^" + allowed + "(?:-" + allowed + ")*$", options: .regularExpression) != nil
+            else { return nil }
+            return family.label + " " + tail.split(separator: "-").map { part in
+                part.first?.isNumber == true ? String(part) : part.capitalized
+            }.joined(separator: " ")
+        }
+        return nil
     }
 
     private static func safeLabel(
@@ -232,7 +307,15 @@ enum ShareStatsBuilder {
                     currencyCode: group.currencyCode,
                     totalTokens: row.totalTokens,
                     estimatedCost: self.finiteCost(row.totalCost),
-                    coveredDayCount: row.coveredDayCount)
+                    coveredDayCount: row.coveredDayCount,
+                    models: group.selectedDay == nil
+                        && !group.incompleteModelProviders.contains(row.provider)
+                        && row.incompleteRequestCount == 0
+                        && (row.totalTokens ?? 0) > 0
+                        && group.providers.filter { $0.provider == row.provider }.count == 1
+                        ? self.providerModels(
+                            rows: group.models.filter { $0.provider == row.provider },
+                            provider: row.provider) : [])
             }
         }
         var hasPartialModels = false
@@ -251,12 +334,13 @@ enum ShareStatsBuilder {
             return group.models.compactMap { row -> ShareStatsModelPayload? in
                 let estimatedCost = self.finiteCost(row.totalCost)
                 guard !incompleteProviders.contains(row.provider), row.incompleteRequestCount == 0,
-                      let modelName = ShareStatsSanitizer.modelName(row.modelName),
-                      row.totalTokens != nil
+                      let tokens = row.totalTokens, tokens >= 0
                 else {
                     hasPartialModels = true
                     return nil
                 }
+                // Redaction preserves provider totals and is not a completeness failure.
+                guard let modelName = ShareStatsSanitizer.modelName(row.modelName) else { return nil }
                 return ShareStatsModelPayload(
                     provider: row.provider,
                     providerName: row.provider.firstPartyProvider == nil
@@ -322,7 +406,7 @@ enum ShareStatsBuilder {
         let payload = ShareStatsPayload(
             days: model.requestedDays,
             periodEnd: periodEnd,
-            providers: providers,
+            providers: providers.sorted(by: self.providerPrecedes),
             topModels: topModels,
             currencies: currencies,
             totalTokens: totalTokens,
@@ -330,6 +414,56 @@ enum ShareStatsBuilder {
             hasPartialModels: hasPartialModels,
             periodEndTimeZone: periodGroup.timeZone)
         return payload.hasShareableData ? payload : nil
+    }
+
+    private static func providerPrecedes(_ lhs: ShareStatsProviderPayload, _ rhs: ShareStatsProviderPayload) -> Bool {
+        switch (lhs.estimatedCost, rhs.estimatedCost) {
+        case let (left?, right?) where left != right: return left > right
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default:
+            if lhs.totalTokens != rhs.totalTokens { return (lhs.totalTokens ?? -1) > (rhs.totalTokens ?? -1) }
+            return lhs.providerName < rhs.providerName
+        }
+    }
+
+    private static func providerModels(
+        rows: [SpendDashboardModel.ModelRow],
+        provider: ProviderInstanceID) -> [ShareStatsProviderModelPayload]
+    {
+        guard !rows.isEmpty, rows.allSatisfy({ ($0.totalTokens ?? -1) >= 0 && $0.incompleteRequestCount == 0 })
+        else { return [] }
+        let named = Dictionary(grouping: rows.filter { ShareStatsSanitizer.modelName($0.modelName) != nil }) {
+            ShareStatsSanitizer.modelName($0.modelName)!
+        }
+        var models: [ShareStatsProviderModelPayload] = []
+        for (name, entries) in named {
+            guard let tokens = CheckedSum.integers(entries.compactMap(\.totalTokens)) else { return [] }
+            let label = provider == .claude && name.hasPrefix("Claude ") ? String(name.dropFirst(7)) : name
+            models.append(.init(
+                modelName: label, totalTokens: tokens, estimatedCost: self.completeCost(entries.map(\.totalCost))))
+        }
+        models.sort {
+            $0.totalTokens == $1.totalTokens ? $0.modelName < $1.modelName : $0.totalTokens > $1.totalTokens
+        }
+        let redacted = rows.filter { ShareStatsSanitizer.modelName($0.modelName) == nil }
+        let needsRollup = models.count > 3 || !redacted.isEmpty
+        guard needsRollup else { return models }
+        let visible = Array(models.prefix(2))
+        let overflow = Array(models.dropFirst(2))
+        let otherCount = overflow.count + Set(redacted.map(\.modelName)).count
+        guard let tokens = CheckedSum.integers(overflow.map(\.totalTokens) + redacted.compactMap(\.totalTokens))
+        else { return [] }
+        return visible + [.init(
+            modelName: L("Other models (%d)", otherCount),
+            totalTokens: tokens,
+            estimatedCost: self.completeCost(overflow.map(\.estimatedCost) + redacted.map(\.totalCost)),
+            otherModelCount: otherCount)]
+    }
+
+    private static func completeCost(_ costs: [Double?]) -> Double? {
+        let known = costs.compactMap(self.finiteCost)
+        return known.count == costs.count ? self.finiteCost(known.reduce(0, +)) : nil
     }
 
     private static func finiteCost(_ value: Double?) -> Double? {
@@ -434,52 +568,90 @@ enum ShareStatsFormatting {
             : L("%d/%d days", covered, payload.days)
     }
 
+    static func providerTotalParts(
+        _ provider: ShareStatsProviderPayload,
+        days: Int,
+        compactCoverage: Bool = true) -> (primary: String, secondary: String)
+    {
+        let primary: String
+        var secondary = ""
+        if let cost = provider.estimatedCost, cost.isFinite, cost >= 0 {
+            primary = L("~%@", self.currency(cost, code: provider.currencyCode))
+            if let tokens = provider.totalTokens {
+                secondary = L(" (%@ tokens)", self.compactCount(tokens))
+            }
+        } else if let tokens = provider.totalTokens {
+            primary = L("%@ tokens", self.compactCount(tokens))
+            secondary = L(" · no dollar data")
+        } else {
+            primary = L("Connected · no usage data")
+        }
+        if days < SpendDashboardSource.scanDays, provider.coveredDayCount < days {
+            secondary += compactCoverage
+                ? L(" · %d/%dd", provider.coveredDayCount, days)
+                : L(" · %d/%d days", provider.coveredDayCount, days)
+        }
+        return (primary, secondary)
+    }
+
+    static func providerTotal(
+        _ provider: ShareStatsProviderPayload,
+        days: Int,
+        compactCoverage: Bool = true) -> String
+    {
+        let parts = self.providerTotalParts(provider, days: days, compactCoverage: compactCoverage)
+        return parts.primary + parts.secondary
+    }
+
+    static func modelValue(_ model: ShareStatsProviderModelPayload, currencyCode: String) -> String {
+        if let cost = model.estimatedCost, cost.isFinite, cost >= 0 {
+            return L("~%@", self.currency(cost, code: currencyCode))
+        }
+        return L("%@ tokens", self.compactCount(model.totalTokens))
+    }
+
+    static func modelShare(_ model: ShareStatsProviderModelPayload, providerTokens: Int?) -> Double {
+        guard let total = providerTokens, total > 0 else { return 0 }
+        return min(1, max(0, Double(model.totalTokens) / Double(total)))
+    }
+
+    static func shareText(_ share: Double) -> String {
+        let percent = min(1, max(0, share)) * 100
+        return percent > 0 && percent < 1 ? L("%.1f%%", percent) : L("%d%%", Int(percent.rounded()))
+    }
+
     static func text(_ payload: ShareStatsPayload) -> String {
         var lines = [self.periodHeadline(payload)]
         if let tokens = payload.totalTokens {
             let count = self.compactCount(tokens)
-            lines.append(
-                payload.hasPartialTokens
-                    ? L("~%@ tracked tokens (partial)", count)
-                    : L("%@ tracked tokens", count))
+            lines.append(payload.hasPartialTokens ? L("~%@ tracked tokens", count) : L("%@ tracked tokens", count))
         }
         lines.append(contentsOf: payload.currencies.map { currency in
-            let spend = currency.estimatedCost.map { value in
-                let amount = L("%@ estimated", self.currency(value, code: currency.currencyCode))
-                return currency.isPartial ? L("%@ (partial)", amount) : amount
-            } ?? L("Spend unavailable")
+            let spend = currency.estimatedCost.flatMap { value -> String? in
+                guard value.isFinite, value >= 0 else { return nil }
+                return L("~%@ estimated", self.currency(value, code: currency.currencyCode))
+            } ?? L("No dollar data")
             let coverage = self.coverageFraction(covered: currency.coveredDayCount, payload: payload)
             return L("%@: %@ · coverage %@", currency.currencyCode, spend, coverage)
         })
-        lines.append(contentsOf: payload.providers.map { provider in
-            var metrics: [String] = []
-            if let tokens = provider.totalTokens {
-                metrics.append(L("%@ tokens", self.compactCount(tokens)))
-            }
-            if let cost = provider.estimatedCost {
-                metrics.append(L("~%@ est", self.currency(cost, code: provider.currencyCode)))
-            } else {
-                metrics.append(L("Spend unavailable"))
-            }
-            if provider.estimatedCost != nil, provider.coveredDayCount < payload.days {
-                metrics.append(self.coverageFraction(covered: provider.coveredDayCount, payload: payload))
-            }
+        lines.append("")
+        lines.append(L("Top providers:"))
+        for provider in payload.providers.prefix(4) {
             let subscription = provider.subscriptionName.map { " · \($0)" } ?? ""
-            return "\(provider.providerName)\(subscription): \(metrics.joined(separator: " · "))"
-        })
-        if !payload.topModels.isEmpty {
-            lines.append(payload.hasPartialModels ? L("Top models (partial):") : L("Top models:"))
-            lines.append(contentsOf: payload.topModels.prefix(5).map { model in
-                var metrics: [String] = []
-                if let tokens = model.totalTokens {
-                    metrics.append(L("%@ tokens", self.compactCount(tokens)))
-                }
-                if let cost = model.estimatedCost {
-                    metrics.append(L("~%@ est", self.currency(cost, code: model.currencyCode)))
-                }
-                return "\(model.modelName) (\(model.providerName)): \(metrics.joined(separator: " · "))"
-            })
+            let total = self.providerTotal(provider, days: payload.days, compactCoverage: false)
+            lines.append("\(provider.providerName)\(subscription): \(total)")
+            if provider.models.isEmpty {
+                lines.append("  " + L("Model detail unavailable"))
+            } else {
+                lines.append(contentsOf: provider.models.map { model in
+                    let share = self.shareText(self.modelShare(model, providerTokens: provider.totalTokens))
+                    let value = self.modelValue(model, currencyCode: provider.currencyCode)
+                    return "  \(model.modelName) · \(share) · \(value)"
+                })
+            }
         }
+        if payload.providers.count > 4 { lines.append(L("+%d more", payload.providers.count - 4)) }
+        lines.append("")
         lines.append(L("Generated locally by CodexBar · Data through %@", self.dataThrough(payload)))
         return lines.joined(separator: "\n")
     }

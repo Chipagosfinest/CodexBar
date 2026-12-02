@@ -2840,3 +2840,23 @@
 "MiMo is rate limiting requests. Try again later." = "MiMo가 요청 빈도를 제한하고 있습니다. 나중에 다시 시도하세요.";
 "MiMo request failed. Try refreshing later." = "MiMo 요청에 실패했습니다. 나중에 다시 새로 고침하세요.";
 "Skip cost refresh" = "비용 새로 고침 건너뛰기";
+
+/* Share Usage Snapshot: English fallbacks pending translation. */
+" (%@ tokens)" = " (%@ tokens)";
+" · %d/%d days" = " · %d/%d days";
+" · %d/%dd" = " · %d/%dd";
+" · no dollar data" = " · no dollar data";
+"%.1f%%" = "%.1f%%";
+"%d%%" = "%d%%";
+"+%d more" = "+%d more";
+"+%d more currencies · see provider blocks" = "+%d more currencies · see provider blocks";
+"Connected · no usage data" = "Connected · no usage data";
+"MODELS BY % OF PROVIDER TOKENS" = "MODELS BY % OF PROVIDER TOKENS";
+"Model detail unavailable" = "Model detail unavailable";
+"No dollar data" = "No dollar data";
+"Other models (%d)" = "Other models (%d)";
+"TOP PROVIDERS" = "TOP PROVIDERS";
+"Top providers:" = "Top providers:";
+"~%@" = "~%@";
+"~%@ estimated" = "~%@ estimated";
+"~%@ tracked tokens" = "~%@ tracked tokens";

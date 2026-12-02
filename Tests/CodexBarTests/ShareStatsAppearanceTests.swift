@@ -19,7 +19,8 @@ struct ShareStatsAppearanceTests {
                 currencyCode: "USD",
                 totalTokens: 100,
                 estimatedCost: 10,
-                coveredDayCount: 30)],
+                coveredDayCount: 30,
+                models: [.init(modelName: "Example model", totalTokens: 100, estimatedCost: 10)])],
             topModels: [.init(
                 provider: .claude,
                 providerName: "Claude",
@@ -118,14 +119,13 @@ struct ShareStatsAppearanceTests {
             try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         }
 
-        // The card is a fixed 1200x630 canvas. Each slot is the leading identity cell of a subscription
-        // (x 56) or model (x 656) row, left of its rank number; it must carry a mark with at least 3:1
-        // non-text contrast against that row's own surface in the light card.
-        let slots = [(56, 301), (56, 351), (56, 401), (656, 301), (656, 355), (656, 409)]
+        // The 2x2 provider grid carries one brand mark in each populated block header.
+        // Sample each mark against its own neutral header surface on the fixed 1200x630 canvas.
+        let slots = [(64, 305), (620, 305), (64, 427)]
         for (originX, centerY) in slots {
             let surface = try pixel(originX + 280, centerY)
             var strongest = 0.0
-            for x in originX..<(originX + 17) {
+            for x in originX..<(originX + 20) {
                 for y in (centerY - 10)...(centerY + 10) {
                     strongest = try max(strongest, Self.contrast(pixel(x, y), surface))
                 }

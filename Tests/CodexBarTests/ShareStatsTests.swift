@@ -49,14 +49,14 @@ struct ShareStatsTests {
         #expect(payload.providers.map(\.providerName) == ["Claude", "Codex · #1", "Cursor"])
         #expect(payload.providers.map(\.subscriptionName) == ["Max", "Pro 20x", "Cursor Pro"])
         #expect(payload.providers.last?.estimatedCost == nil)
-        #expect(payload.topModels.map(\.modelName).prefix(2) == ["Claude", "GPT"])
+        #expect(payload.topModels.map(\.modelName).prefix(2) == ["Claude Sonnet 4", "GPT-5.4"])
 
         let text = ShareStatsFormatting.text(payload)
-        #expect(text.contains("GBP: £12.00 estimated · coverage 10/30 days"))
-        #expect(text.contains("Claude · Max: 300 tokens · ~£12.00 est · 10/30 days"))
-        #expect(text.contains("USD: $4.00 estimated (partial) · coverage 0/30 days"))
-        #expect(text.contains("~500 tracked tokens (partial)"))
-        #expect(text.contains("Cursor · Cursor Pro: Spend unavailable"))
+        #expect(text.contains("GBP: ~£12.00 estimated · coverage 10/30 days"))
+        #expect(text.contains("Claude · Max: ~£12.00 (300 tokens) · 10/30 days"))
+        #expect(text.contains("USD: ~$4.00 estimated · coverage 0/30 days"))
+        #expect(text.contains("~500 tracked tokens"))
+        #expect(text.contains("Cursor · Cursor Pro: Connected · no usage data"))
         #expect(!text.contains("£12.00 +"))
     }
 
@@ -70,8 +70,8 @@ struct ShareStatsTests {
 
         #expect(payload.days == SpendDashboardSource.scanDays)
         #expect(text.contains("My AI subscriptions · all time"))
-        #expect(text.contains("GBP: £12.00 estimated · coverage 10/all"))
-        #expect(text.contains("Claude: 300 tokens · ~£12.00 est · 10/all"))
+        #expect(text.contains("GBP: ~£12.00 estimated · coverage 10/all"))
+        #expect(text.contains("Claude: ~£12.00 (300 tokens)"))
         #expect(!text.contains("last \(SpendDashboardSource.scanDays) days"))
         #expect(!text.contains("/\(SpendDashboardSource.scanDays) days"))
     }
@@ -104,9 +104,9 @@ struct ShareStatsTests {
             subscriptionNames: subscriptionNames))
         let text = ShareStatsFormatting.text(payload)
 
-        #expect(payload.topModels.map(\.modelName) == ["Claude", "GPT"])
-        #expect(payload.topModels.last?.totalTokens == 400)
-        #expect(payload.topModels.last?.estimatedCost == 8)
+        #expect(payload.topModels.map(\.modelName) == ["Claude Sonnet 4", "GPT-5.4"])
+        #expect(payload.topModels.last?.totalTokens == 200)
+        #expect(payload.topModels.last?.estimatedCost == 4)
         #expect(payload.providers.map(\.subscriptionName) == ["Max", nil, nil])
         #expect(!text.contains("person@example.com"))
         #expect(!text.contains("/Users/"))
@@ -171,22 +171,19 @@ struct ShareStatsTests {
     }
 
     @Test(arguments: [
-        ("openai/gpt-4o", "GPT"),
-        ("  OPENAI/GPT-4o  ", "GPT"),
-        ("anthropic/claude-sonnet-4", "Claude"),
-        ("x-ai/grok-4-fast", "Grok"),
-        ("google/gemini-2.5-pro", "Gemini"),
-        ("deepseek/deepseek-fixture-1", "DeepSeek"),
-        ("qwen/qwen-fixture-1", "Qwen"),
+        ("openai/gpt-4o", "GPT-4o"),
+        ("  OPENAI/GPT-4o  ", "GPT-4o"),
+        ("anthropic/claude-sonnet-4", "Claude Sonnet 4"),
+        ("x-ai/grok-4-fast", "Grok 4 Fast"),
+        ("google/gemini-2.5-pro", "Gemini 2.5 Pro"),
         ("openai/o1", "o1"),
         ("openai/o3", "o3"),
-        ("openai/o4-mini", "o4"),
-        ("acme/gpt-private-fixture", "GPT"),
-        ("openai/gpt-fixture:free", "GPT"),
-        ("bedrock/us.anthropic.claude-fixture-v1:0", "Claude"),
-        ("gateway/global.amazon.nova-fixture-v1:0", "Amazon Nova"),
+        ("openai/o4-mini", "o4-mini"),
+        ("openai/gpt-4o:free", "GPT-4o"),
+        ("bedrock/us.anthropic.claude-sonnet-4-v1:0", "Claude Sonnet 4"),
+        ("bedrock/global.amazon.nova-2-lite-v1:0", "Amazon Nova 2 Lite"),
     ])
-    func `gateway namespaced model identifiers map to public families`(testCase: (String, String)) {
+    func `gateway namespaced model identifiers retain specific public names`(testCase: (String, String)) {
         #expect(ShareStatsSanitizer.modelName(testCase.0) == testCase.1)
     }
 
@@ -199,6 +196,9 @@ struct ShareStatsTests {
         "home/gpt-fixture",
         "private/gpt-fixture",
         "acme/unknown-model-1",
+        "acme/gpt-5.4",
+        "gpt-acme-private-model-v2",
+        "openai/gpt-private-fixture",
         "openai//gpt-fixture",
         "https://host/gpt-fixture",
         "file://gpt-fixture",
@@ -218,8 +218,8 @@ struct ShareStatsTests {
 
     @Test
     func `bedrock regional model identifiers map to public families`() {
-        #expect(ShareStatsSanitizer.modelName("us.amazon.nova-2-lite-v1:0") == "Amazon Nova")
-        #expect(ShareStatsSanitizer.modelName("global.anthropic.claude-sonnet-4-v1:0") == "Claude")
+        #expect(ShareStatsSanitizer.modelName("us.amazon.nova-2-lite-v1:0") == "Amazon Nova 2 Lite")
+        #expect(ShareStatsSanitizer.modelName("global.anthropic.claude-sonnet-4-v1:0") == "Claude Sonnet 4")
     }
 
     @Test
@@ -236,14 +236,14 @@ struct ShareStatsTests {
                 rank: 2,
                 provider: .codex,
                 providerName: "Codex",
-                modelName: "gpt-5.4-mini",
+                modelName: "gpt-5.4-latest",
                 totalTokens: 1,
                 totalCost: Double.greatestFiniteMagnitude),
             SpendDashboardModel.ModelRow(
                 rank: 3,
                 provider: .codex,
                 providerName: "Codex",
-                modelName: "gpt-5.4-nano",
+                modelName: "gpt-5.4-high",
                 totalTokens: 5,
                 totalCost: 5),
         ]
@@ -448,7 +448,7 @@ struct ShareStatsTests {
 
     @Test @MainActor
     func `provider rows leave room for overflow summary`() {
-        #expect(ShareStatsCardView.providerDisplayLimit(for: 5) == 5)
+        #expect(ShareStatsCardView.providerDisplayLimit(for: 5) == 4)
         #expect(ShareStatsCardView.providerDisplayLimit(for: 6) == 4)
         #expect(ShareStatsCardView.providerDisplayLimit(for: 12) == 4)
     }

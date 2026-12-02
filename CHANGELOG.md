@@ -2,6 +2,10 @@
 
 ## 0.85.1 — Unreleased
 
+### Changed
+
+- Usage & Spend: group shared snapshots by top providers with privacy-safe model names, token shares, and Other models rollups; retain providers without dollar or model detail and show estimates and local-data coverage beside totals.
+
 ## 0.85.0 — 2026-11-21
 
 ### Highlights

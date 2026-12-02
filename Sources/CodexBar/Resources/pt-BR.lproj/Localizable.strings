@@ -2872,3 +2872,23 @@
 "MiMo is rate limiting requests. Try again later." = "O MiMo está limitando a frequência das solicitações. Tente novamente mais tarde.";
 "MiMo request failed. Try refreshing later." = "A solicitação ao MiMo falhou. Tente atualizar mais tarde.";
 "Skip cost refresh" = "Ignorar a atualização de custos";
+
+/* Share Usage Snapshot: English fallbacks pending translation. */
+" (%@ tokens)" = " (%@ tokens)";
+" · %d/%d days" = " · %d/%d days";
+" · %d/%dd" = " · %d/%dd";
+" · no dollar data" = " · no dollar data";
+"%.1f%%" = "%.1f%%";
+"%d%%" = "%d%%";
+"+%d more" = "+%d more";
+"+%d more currencies · see provider blocks" = "+%d more currencies · see provider blocks";
+"Connected · no usage data" = "Connected · no usage data";
+"MODELS BY % OF PROVIDER TOKENS" = "MODELS BY % OF PROVIDER TOKENS";
+"Model detail unavailable" = "Model detail unavailable";
+"No dollar data" = "No dollar data";
+"Other models (%d)" = "Other models (%d)";
+"TOP PROVIDERS" = "TOP PROVIDERS";
+"Top providers:" = "Top providers:";
+"~%@" = "~%@";
+"~%@ estimated" = "~%@ estimated";
+"~%@ tracked tokens" = "~%@ tracked tokens";

@@ -17,7 +17,6 @@ struct ShareStatsCompletenessTests {
         #expect(group.providers.count == 3)
         #expect(group.incompleteModelProviders == (isPartial ? [.antigravity] : []))
         #expect(payload.hasPartialModels == isPartial)
-        #expect(payload.modelRankingDetail == (isPartial ? "PARTIAL" : "BY USAGE"))
 
         if ["unpriced", "complete"].contains(scenario),
            let directory = ProcessInfo.processInfo.environment["CODEXBAR_SHARE_STATS_SCREENSHOT_DIR"]
@@ -32,15 +31,23 @@ struct ShareStatsCompletenessTests {
         }
 
         #expect(payload.topModels.map(\.provider) == (isPartial ? [.codex, .claude] : [.codex, .claude, .antigravity]))
-        #expect(payload.topModels.map(\.modelName) == (isPartial ? ["GPT", "Claude"] : ["GPT", "Claude", "Gemini"]))
+        #expect(payload.topModels.map(\.modelName) == (isPartial ? ["GPT-4o", "Claude Sonnet 4"] : [
+            "GPT-4o",
+            "Claude Sonnet 4",
+            "Gemini 2.5 Flash",
+        ]))
         #expect(payload.topModels.first?.totalTokens == 300)
         #expect(payload.topModels.first?.estimatedCost == 3)
         let text = ShareStatsFormatting.text(payload)
-        #expect(text.contains(isPartial ? "Top models (partial):" : "Top models:"))
-        #expect(text.contains("Top models (partial):") == isPartial)
-        #expect(text.contains("GPT (Codex): 300 tokens"))
-        #expect(text.contains("Claude (Claude): 200 tokens"))
-        #expect(text.contains("Gemini (Antigravity)") == !isPartial)
+        #expect(text.contains("Top providers:"))
+        #expect(!text.contains("PARTIAL"))
+        #expect(!text.contains("Top models"))
+        #expect(text.contains("  GPT-4o · 100% · ~$3.00"))
+        #expect(text.contains("  Sonnet 4 · 100% · ~$2.00"))
+        #expect(text.contains("  Gemini 2.5 Flash") == !isPartial)
+        let incomplete = try #require(payload.providers.first { $0.provider == .antigravity })
+        #expect(incomplete.models.isEmpty == isPartial)
+        #expect(text.contains("Model detail unavailable") == isPartial)
     }
 
     @Test
@@ -72,7 +79,6 @@ struct ShareStatsCompletenessTests {
 
         #expect(payload.days == 7)
         #expect(payload.hasPartialModels)
-        #expect(payload.modelRankingDetail == "PARTIAL")
         #expect(payload.topModels.isEmpty)
         #expect(!ShareStatsFormatting.text(payload).contains("Top models"))
     }
@@ -87,7 +93,6 @@ struct ShareStatsCompletenessTests {
         #expect(payload.currencies.first?.estimatedCost == 0)
         #expect(payload.topModels.isEmpty)
         #expect(!payload.hasPartialModels)
-        #expect(payload.modelRankingDetail == "BY USAGE")
     }
 
     @Test(arguments: ["unknown-cost", "unknown-tokens", "unknown"])
@@ -100,7 +105,6 @@ struct ShareStatsCompletenessTests {
         #expect(unavailable.totalTokens == (scenario == "unknown-cost" ? 0 : nil))
         #expect(unavailable.estimatedCost == (scenario == "unknown-tokens" ? 0 : nil))
         #expect(payload.hasPartialModels)
-        #expect(payload.modelRankingDetail == "PARTIAL")
     }
 
     @Test(arguments: ["missing-cost", "token-overflow", "cost-overflow", "both-overflow"])
@@ -120,14 +124,14 @@ struct ShareStatsCompletenessTests {
                 rank: 2,
                 provider: .codex,
                 providerName: "Codex",
-                modelName: "gpt-4o-mini",
+                modelName: "gpt-4o-latest",
                 totalTokens: 20,
                 totalCost: scenario == "missing-cost" ? nil : costOverflow ? Double.greatestFiniteMagnitude : 2),
             .init(
                 rank: 3,
                 provider: .codex,
                 providerName: "Codex",
-                modelName: "gpt-fixture",
+                modelName: "gpt-4o-high",
                 totalTokens: 1,
                 totalCost: 1),
         ]
