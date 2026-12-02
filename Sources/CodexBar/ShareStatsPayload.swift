@@ -199,17 +199,33 @@ enum ShareStatsSanitizer {
 
     private static func publicModelName(_ name: String) -> String? {
         // A public family prefix alone is insufficient: custom suffixes can contain private project names.
-        let version = #"[0-9]+(?:[.-][0-9]+)*"#
-        if name.range(of: #"^claude-(?:opus|sonnet|haiku)-"# + version + "$", options: .regularExpression) != nil {
+        // These public releases also occur in the bundled Mistral parser fixtures and use YYMM IDs.
+        let datedReleases = [
+            "mistral-large-2411": "Mistral Large 2411",
+            "mistral-small-2506": "Mistral Small 2506",
+        ]
+        if let label = datedReleases[name] { return label }
+        // Dates have already been removed. Public versions have at most major/minor components;
+        // bound digit runs even inside compound tokens (v3, m2.5, 72b) to exclude private identifiers.
+        guard name.range(of: #"[0-9]{4,}"#, options: .regularExpression) == nil,
+              name.range(
+                  of: #"(?<![a-z0-9])[0-9]+(?:[.-][0-9]+){2}(?![a-z0-9])"#,
+                  options: .regularExpression) == nil
+        else { return nil }
+        let version = #"[0-9]{1,3}(?:[.-][0-9]{1,3})?"#
+        let claudeFamilies = "(?:opus|sonnet|haiku|fable|mythos)"
+        if name.range(of: "^claude-" + claudeFamilies + "-" + version + "$", options: .regularExpression) != nil {
             let parts = name.split(separator: "-")
             return "Claude " + parts[1].capitalized + " " + parts.dropFirst(2).joined(separator: ".")
         }
-        if name.range(of: "^claude-" + version + #"-(?:opus|sonnet|haiku)$"#, options: .regularExpression) != nil {
+        if name.range(of: "^claude-" + version + "-" + claudeFamilies + "$", options: .regularExpression) != nil {
             let parts = name.split(separator: "-")
             return "Claude " + parts.last!.capitalized + " " + parts.dropFirst().dropLast().joined(separator: ".")
         }
+        let dottedVersion = #"[0-9]{1,3}(?:\.[0-9]{1,3})?"#
+        let gptVariants = "(?:codex|mini|nano|turbo|chat|pro|preview|max|spark|sol|terra|luna|cyber|astra)"
         if name.range(
-            of: #"^(?:gpt|chatgpt)-[0-9]+(?:\.[0-9]+)*(?:o)?(?:-(?:codex|mini|nano|turbo|chat|pro|preview))*$"#,
+            of: "^(?:gpt|chatgpt)-" + dottedVersion + "(?:o)?(?:-" + gptVariants + ")*$",
             options: .regularExpression) != nil
         {
             let parts = name.split(separator: "-").dropFirst()
@@ -218,20 +234,20 @@ enum ShareStatsSanitizer {
         }
         if name.range(of: #"^o[134](?:-(?:mini|pro|preview))*$"#, options: .regularExpression) != nil { return name }
         let families: [(prefix: String, label: String, variants: String)] = [
-            ("gemini-", "Gemini", "pro|flash|lite|neon|preview|exp"),
+            ("gemini-", "Gemini", "pro|flash|lite|neon|carbon|hydrogen|argon|preview|exp"),
             ("grok-", "Grok", "fast|code|mini|beta|reasoning|non|vision"),
-            ("composer-", "Composer", ""),
+            ("composer-", "Composer", "fast"),
             ("codex-", "Codex", "mini|preview"),
             ("amazon.nova-", "Amazon Nova", "lite|pro|micro|premier"),
             ("nova-", "Amazon Nova", "lite|pro|micro|premier"),
-            ("deepseek-", "DeepSeek", #"chat|reasoner|r1|v[0-9]+(?:\.[0-9]+)*|distill|lite|flash"#),
+            ("deepseek-", "DeepSeek", "chat|reasoner|r1|v" + dottedVersion + "|distill|lite|flash"),
             ("llama-", "Llama", "instruct|scout|maverick|vision|b|e"),
             ("llama", "Llama", "instruct|scout|maverick|vision|b|e"),
             ("qwen-", "Qwen", "plus|turbo|max|coder|thinking|instruct|b|a"),
             ("qwen", "Qwen", "plus|turbo|max|coder|thinking|instruct|b|a"),
-            ("minimax-", "MiniMax", #"m[0-9]+(?:\.[0-9]+)*|text|chat"#),
+            ("minimax-", "MiniMax", "m" + dottedVersion + "|text|chat"),
             ("glm-", "GLM", "air|flash|plus|turbo"),
-            ("kimi-", "Kimi", #"k[0-9]+(?:\.[0-9]+)*|thinking|turbo"#),
+            ("kimi-", "Kimi", "k" + dottedVersion + "|thinking|turbo"),
             ("moonshot-", "Kimi", "v1|k"),
             ("mistral-", "Mistral", "large|small|medium|nemo|instruct"),
             ("mixtral-", "Mixtral", "instruct|b|x"),
@@ -249,8 +265,8 @@ enum ShareStatsSanitizer {
         ]
         for family in families where name.hasPrefix(family.prefix) {
             let tail = String(name.dropFirst(family.prefix.count)).replacingOccurrences(
-                of: #"^([0-9]+)-([0-9]+)(?=-|$)"#, with: "$1.$2", options: .regularExpression)
-            let numeric = #"[0-9]+(?:\.[0-9]+)*(?:b|x[0-9]+b|a[0-9]+b)?"#
+                of: #"^([0-9]{1,3})-([0-9]{1,3})(?=-|$)"#, with: "$1.$2", options: .regularExpression)
+            let numeric = dottedVersion + #"(?:b|x[0-9]{1,3}b|a[0-9]{1,3}b)?"#
             let allowed = family.variants.isEmpty ? numeric : "(?:" + numeric + "|" + family.variants + ")"
             guard tail.range(of: "^" + allowed + "(?:-" + allowed + ")*$", options: .regularExpression) != nil
             else { return nil }
@@ -403,10 +419,13 @@ enum ShareStatsBuilder {
             periodGroup.chartDomain.lowerBound,
             periodGroup.chartDomain.upperBound.addingTimeInterval(-1))
         let periodEnd = periodGroup.calendar.startOfDay(for: lastIncludedInstant)
+        // Choose one ordering for the whole list; mixing cost and token comparisons per pair
+        // would make the comparator non-transitive when multiple currencies are present.
+        let rankProvidersByCost = Set(providers.map(\.currencyCode)).count == 1
         let payload = ShareStatsPayload(
             days: model.requestedDays,
             periodEnd: periodEnd,
-            providers: providers.sorted(by: self.providerPrecedes),
+            providers: providers.sorted { self.providerPrecedes($0, $1, byCost: rankProvidersByCost) },
             topModels: topModels,
             currencies: currencies,
             totalTokens: totalTokens,
@@ -416,15 +435,22 @@ enum ShareStatsBuilder {
         return payload.hasShareableData ? payload : nil
     }
 
-    private static func providerPrecedes(_ lhs: ShareStatsProviderPayload, _ rhs: ShareStatsProviderPayload) -> Bool {
-        switch (lhs.estimatedCost, rhs.estimatedCost) {
-        case let (left?, right?) where left != right: return left > right
-        case (_?, nil): return true
-        case (nil, _?): return false
-        default:
-            if lhs.totalTokens != rhs.totalTokens { return (lhs.totalTokens ?? -1) > (rhs.totalTokens ?? -1) }
-            return lhs.providerName < rhs.providerName
+    private static func providerPrecedes(
+        _ lhs: ShareStatsProviderPayload,
+        _ rhs: ShareStatsProviderPayload,
+        byCost: Bool) -> Bool
+    {
+        if byCost {
+            switch (lhs.estimatedCost, rhs.estimatedCost) {
+            case let (left?, right?) where left != right: return left > right
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: break
+            }
         }
+        if lhs.totalTokens != rhs.totalTokens { return (lhs.totalTokens ?? -1) > (rhs.totalTokens ?? -1) }
+        if lhs.providerName != rhs.providerName { return lhs.providerName < rhs.providerName }
+        return lhs.currencyCode < rhs.currencyCode
     }
 
     private static func providerModels(
