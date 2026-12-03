@@ -187,6 +187,12 @@ struct GrokLocalSessionScannerTests {
         "-1",
         "null",
         "true",
+        "false",
+        #""NaN""#,
+        #""Infinity""#,
+        "[]",
+        "{}",
+        "1e100",
         "9223372036854775808",
         "18446744073709551616",
     ] as [String?])
@@ -210,6 +216,10 @@ struct GrokLocalSessionScannerTests {
         #expect(day.costUSD == nil)
         #expect(day.pricedRequestCount == 0)
         #expect(day.unpricedRequestCount == 1)
+        #expect(day.coverageCounts.priced == 0)
+        #expect(day.coverageCounts.unpriced == 1)
+        #expect(snapshot.historyCoverageIsEstablished)
+        #expect(snapshot.historyLabel?.localizedCaseInsensitiveContains("partial") == true)
     }
 
     @Test
@@ -269,6 +279,64 @@ struct GrokLocalSessionScannerTests {
         #expect(day.coverageCounts.unpriced == 2)
         // The scan covered this history; per-turn counts and the label describe incomplete pricing.
         #expect(snapshot.historyCoverageIsEstablished)
+        #expect(snapshot.historyLabel?.localizedCaseInsensitiveContains("partial") == true)
+    }
+
+    @Test
+    func `unpriced usage days preserve window subtotal without borrowing a model estimate`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-unpriced-day-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let pricedSession = home.appendingPathComponent("sessions/project/session-priced")
+        let unpricedSession = home.appendingPathComponent("sessions/project/session-unpriced")
+        try FileManager.default.createDirectory(at: pricedSession, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: unpricedSession, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: now))
+        try self.writeUsageWithCosts(in: pricedSession, ticks: ["12500000000"], date: yesterday)
+        try self.writeUsageWithCosts(in: unpricedSession, ticks: [nil, "0"], date: now)
+
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+        let unpricedDay = try #require(snapshot.daily.last)
+
+        #expect(snapshot.last30DaysTokens == 600)
+        #expect(snapshot.last30DaysCostUSD == 1.25)
+        #expect(snapshot.meteredCostUSD == 1.25)
+        #expect(snapshot.sessionTokens == 400)
+        #expect(snapshot.sessionCostUSD == nil)
+        #expect(snapshot.daily.map(\.costUSD) == [1.25, nil])
+        #expect(unpricedDay.requestCount == 2)
+        #expect(unpricedDay.pricedRequestCount == 0)
+        #expect(unpricedDay.unpricedRequestCount == 2)
+        #expect(unpricedDay.modelBreakdowns == nil)
+        #expect(snapshot.costProvenance == .vendorMetered)
+        #expect(snapshot.historyLabel?.localizedCaseInsensitiveContains("partial") == true)
+    }
+
+    @Test
+    func `nonfinite JSON number falls back to unpriced signals without inventing zero dollars`() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-nonfinite-cost-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session-a")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        try self.writeSignals(
+            at: session.appendingPathComponent("signals.json"),
+            tokens: 100,
+            model: "grok-fixture-primary",
+            date: now)
+        // Bare NaN is invalid JSON, so the whole document is unreadable rather than a readable unpriced turn.
+        try self.writeUsageWithCosts(in: session, ticks: ["NaN"], date: now)
+
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+
+        #expect(summary.totalTokens == 100)
+        #expect(snapshot.last30DaysCostUSD == nil)
+        #expect(snapshot.sessionCostUSD == nil)
+        #expect(snapshot.meteredCostUSD == nil)
+        #expect(snapshot.daily.first?.unpricedRequestCount == 1)
+        #expect(snapshot.costProvenance == .unknown)
         #expect(snapshot.historyLabel?.localizedCaseInsensitiveContains("partial") == true)
     }
 

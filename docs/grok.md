@@ -169,12 +169,15 @@ The grok.com billing gRPC-web endpoint remains a best-effort fallback.
    - `usage.json` is preferred because it records every turn: each turn's `totalTokens` and models count on the day
      of its `endedAt`. Positive integer `costUsdTicks` records supply vendor-recorded USD spend:
      `USD = costUsdTicks / 10_000_000_000`. These are Grok CLI recorded amounts, not a bill or list-price estimates;
-     they can include tiering and promotional rates. Missing, zero, negative, fractional, malformed, or overflowing
+     they need not match list prices. Missing, zero, negative, fractional, malformed, or overflowing
      ticks leave that turn unpriced. CodexBar never fills those gaps with model list prices.
    - Daily and window totals include only priced turns. Mixed history retains known dollars with explicit
      priced/unpriced coverage and a partial-history label; a day with no priced turns has no dollar value.
-     The menu card, cost chart, Usage & Spend, widgets, and `codexbar cost --provider grok` label this recorded spend,
-     not a bill. Use `--json` for vendor-metered provenance and coverage counts.
+     The menu card, cost chart, Usage & Spend, and `codexbar cost --provider grok` label this recorded spend,
+     not a bill. Use `--json` for source labels, vendor-metered provenance, and coverage counts.
+   - Per-model recorded dollars remain a follow-up: turn totals are not split across models.
+     Whether Grok recorded dollars belong in Overview total spend remains an open product decision;
+     this change retains the existing aggregation policy.
    - Without a readable `usage.json`, the session falls back to `signals.json`: `totalTokensBeforeCompaction`,
      `contextTokensUsed`, `modelsUsed`, and its modification time. That figure undercounts sessions that compacted.
 

@@ -744,7 +744,11 @@ extension CodexBarCLI {
             incompleteRequestCount: snapshot
                 .map { CostUsageIncompleteRequests.sum($0.daily.map(\.incompleteRequestCount)) },
             reportingPeriod: snapshot.map { ($0.reportingPeriod ?? .rolling(days: $0.historyDays)).rawValue },
-            historyLabel: snapshot?.periodLabel)
+            historyLabel: snapshot?.periodLabel,
+            // Provider-specific by design: Grok records usage dollars without establishing a bill.
+            costLabel: provider == .grok && snapshot != nil ? "Grok CLI recorded spend (not a bill)" : nil,
+            costCoverageLabel: provider == .grok && (summary?.coverage.unpriced ?? 0) > 0
+                ? "Partial recorded spend" : nil)
     }
 
     static func makeOpenCodexCostPayload(
@@ -1030,6 +1034,8 @@ struct CostPayload: Encodable, Sendable {
     let historyDays: Int?
     let reportingPeriod: String?
     let historyLabel: String?
+    let costLabel: String?
+    let costCoverageLabel: String?
     let historyCoverageIsEstablished: Bool?
     let last30DaysTokens: Int?
     let last30DaysCostUSD: Double?
@@ -1063,7 +1069,9 @@ struct CostPayload: Encodable, Sendable {
         error: ProviderErrorPayload?,
         incompleteRequestCount: Int? = nil,
         reportingPeriod: String? = nil,
-        historyLabel: String? = nil)
+        historyLabel: String? = nil,
+        costLabel: String? = nil,
+        costCoverageLabel: String? = nil)
     {
         self.incompleteRequestCount = incompleteRequestCount.flatMap { $0 > 0 ? $0 : nil }
         self.provider = provider
@@ -1075,6 +1083,8 @@ struct CostPayload: Encodable, Sendable {
         self.historyDays = historyDays
         self.reportingPeriod = reportingPeriod
         self.historyLabel = historyLabel
+        self.costLabel = costLabel
+        self.costCoverageLabel = costCoverageLabel
         self.historyCoverageIsEstablished = historyCoverageIsEstablished
         self.last30DaysTokens = last30DaysTokens
         self.last30DaysCostUSD = last30DaysCostUSD

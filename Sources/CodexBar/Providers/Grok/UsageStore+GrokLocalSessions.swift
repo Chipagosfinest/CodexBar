@@ -37,7 +37,7 @@ extension UsageStore {
             historyDays: days,
             historyCoverageIsEstablished: published.historyCoverageIsEstablished,
             historyScanIsPartial: published.historyScanIsPartial,
-            historyLabel: cost != nil && hasUnpriced ? "Partial local history" : nil,
+            historyLabel: hasUnpriced ? "Partial local history" : nil,
             meteredCostUSD: cost,
             costProvenance: cost != nil ? .vendorMetered : .unknown,
             credentialScopeFingerprint: published.credentialScopeFingerprint,
