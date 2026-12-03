@@ -1310,20 +1310,6 @@ extension CostHistoryChartMenuView {
             modelBreakdowns: self.displayBreakdownItems(entry).map(VisibleModelBreakdownFingerprint.init))
     }
 
-    static func _costLabelsForTesting(
-        provider: UsageProvider,
-        daily: [DailyEntry],
-        totalCostUSD: Double?,
-        selectedDateKey: String) -> (selectedDay: String, window: String)
-    {
-        let view = Self(
-            provider: provider, daily: daily, totalCostUSD: totalCostUSD, hidePersonalInfo: true, width: 380)
-        let model = self.makeModel(provider: provider, daily: daily, metric: .tokens)
-        return (
-            view.detailContent(selectedDateKey: selectedDateKey, model: model).primary,
-            view.windowCostLine(incompleteCount: CostUsageIncompleteRequests.sum(daily.map(\.incompleteRequestCount))))
-    }
-
     static func _defaultSelectedDateKeyForTesting(provider: UsageProvider, daily: [DailyEntry]) -> String? {
         self.defaultSelectedDateKey(model: self.makeModel(
             provider: provider,

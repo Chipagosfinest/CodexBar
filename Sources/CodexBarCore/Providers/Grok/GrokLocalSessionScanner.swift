@@ -86,7 +86,7 @@ public struct GrokLocalSessionSummary: Sendable {
             historyDays: historyDays,
             // The scan completed; unpriced counts and the label describe cost coverage separately.
             historyCoverageIsEstablished: true,
-            historyLabel: cost != nil && hasUnpriced ? "Partial local history" : nil,
+            historyLabel: hasUnpriced ? "Partial local history" : nil,
             meteredCostUSD: cost,
             costProvenance: cost != nil ? .vendorMetered : .unknown,
             daily: entries,
