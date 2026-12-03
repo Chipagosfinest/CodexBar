@@ -294,9 +294,9 @@ public enum GrokLocalSessionScanner {
         else { return nil }
         let turns = records.compactMap { record -> UsageTurn? in
             guard let timestamp = record["endedAt"] as? String,
-                  let endedAt = CostUsageScanner.dateFromTimestamp(timestamp),
-                  let totalTokens = record["totalTokens"] as? Int, totalTokens >= 0
+                  let endedAt = CostUsageScanner.dateFromTimestamp(timestamp)
             else { return nil }
+            let totalTokens = (record["totalTokens"] as? Int).flatMap { $0 >= 0 ? $0 : nil }
             let usageModels = (record["modelUsage"] as? [String: Any]).map { Array($0.keys) } ?? []
             let primary = (record["primaryModelId"] as? String).map { [$0] } ?? []
             let models = (usageModels.isEmpty ? primary : usageModels)
@@ -304,9 +304,10 @@ public enum GrokLocalSessionScanner {
                 .filter { !$0.isEmpty }
             return UsageTurn(
                 endedAt: endedAt,
-                totalTokens: totalTokens,
+                totalTokens: totalTokens ?? 0,
                 models: models,
-                costUsdTicks: Self.positiveTicks(record["costUsdTicks"]))
+                // Keep malformed token rows visible as unpriced coverage instead of silently dropping dollars.
+                costUsdTicks: totalTokens == nil ? nil : Self.positiveTicks(record["costUsdTicks"]))
         }
         return turns.isEmpty ? nil : turns
     }

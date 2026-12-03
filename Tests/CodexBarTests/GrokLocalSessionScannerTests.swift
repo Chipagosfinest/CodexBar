@@ -222,6 +222,37 @@ struct GrokLocalSessionScannerTests {
         #expect(snapshot.historyLabel?.localizedCaseInsensitiveContains("partial") == true)
     }
 
+    @Test(arguments: [nil, "-1", #""invalid""#] as [String?])
+    func `valid ticks with missing or invalid tokens keep mixed history partial`(tokens: String?) throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-invalid-tokens-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let session = home.appendingPathComponent("sessions/project/session-a")
+        try FileManager.default.createDirectory(at: session, withIntermediateDirectories: true)
+        let now = Date(timeIntervalSince1970: 1_787_079_600)
+        let timestamp = ISO8601DateFormatter().string(from: now)
+        let tokenField = tokens.map { ",\"totalTokens\":\($0)" } ?? ""
+        let contents = """
+        {"turns":[
+          {"endedAt":"\(timestamp)","totalTokens":200,"costUsdTicks":10000000000},
+          {"endedAt":"\(timestamp)"\(tokenField),"costUsdTicks":10000000000}
+        ]}
+        """
+        let url = session.appendingPathComponent("usage.json")
+        try contents.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+
+        let summary = GrokLocalSessionScanner.summarize(env: ["GROK_HOME": home.path], lookbackDays: 7, now: now)
+        let snapshot = try #require(summary.toCostUsageTokenSnapshot(historyDays: 7))
+        let day = try #require(snapshot.daily.first)
+
+        #expect(snapshot.last30DaysTokens == 200)
+        #expect(snapshot.last30DaysCostUSD == 1)
+        #expect(day.requestCount == 2)
+        #expect(day.pricedRequestCount == 1)
+        #expect(day.unpricedRequestCount == 1)
+        #expect(snapshot.historyLabel == "Partial local history")
+    }
+
     @Test
     func `tiny vendor ticks retain their decimal scale when aggregated`() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("grok-small-cost-\(UUID())")

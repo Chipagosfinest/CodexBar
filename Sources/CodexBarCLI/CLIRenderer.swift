@@ -591,8 +591,8 @@ enum CLIRenderer {
     static func liveHistoryLine(provider: UsageProvider, snapshot: UsageSnapshot, useColor: Bool) -> String? {
         guard let history = snapshot.costUsage else { return nil }
         var values: [String] = []
-        // Provider-specific by design: Grok's source and coverage remain visible even without priced turns.
-        if provider == .grok, history.last30DaysCostUSD != nil || history.last30DaysTokens != nil {
+        // Source and cost coverage qualify the recorded dollars, not token-only history.
+        if provider == .grok, history.last30DaysCostUSD != nil {
             values.append("Grok CLI recorded spend (not a bill)")
             if history.daily.contains(where: { ($0.unpricedRequestCount ?? 0) > 0 }) {
                 values.append("Partial recorded spend")
