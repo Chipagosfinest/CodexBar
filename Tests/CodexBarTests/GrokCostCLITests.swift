@@ -46,7 +46,7 @@ struct GrokCostCLITests {
     }
 
     @Test(arguments: [true, false])
-    func `complete and wholly unpriced Grok history retain source labels in text and JSON`(
+    func `Grok cost labels remain explicit while unpriced usage history stays token only`(
         allTurnsPriced: Bool) throws
     {
         let now = Date()
@@ -92,8 +92,11 @@ struct GrokCostCLITests {
 
         let usage = UsageSnapshot(primary: nil, secondary: nil, costUsage: snapshot, updatedAt: now)
         let history = try #require(CLIRenderer.liveHistoryLine(provider: .grok, snapshot: usage, useColor: false))
-        #expect(history.contains("Grok CLI recorded spend (not a bill)"))
-        #expect(history.contains("Partial recorded spend") == !allTurnsPriced)
+        #expect(history.contains("Grok CLI recorded spend (not a bill)") == allTurnsPriced)
+        #expect(!history.contains("Partial recorded spend"))
+        if !allTurnsPriced {
+            #expect(history == "Partial local history: 300 tokens")
+        }
 
         let other = try Self.jsonObject(CodexBarCLI.makeCostPayload(provider: .codex, snapshot: snapshot, error: nil))
         #expect(other["costLabel"] == nil)
