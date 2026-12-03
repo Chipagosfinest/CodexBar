@@ -365,8 +365,8 @@ enum CLIRenderer {
         }
         if let credits,
            let remaining = ProviderDescriptorRegistry.descriptor(for: provider)
-               .presentation
-               .creditRemaining(credits)
+            .presentation
+            .creditRemaining(credits)
         {
             lines.append(self.labelValueLine(
                 "Credits",
@@ -705,8 +705,8 @@ enum CLIRenderer {
     {
         guard let credits,
               let remaining = ProviderDescriptorRegistry.descriptor(for: provider)
-                  .presentation
-                  .creditRemaining(credits)
+                .presentation
+                .creditRemaining(credits)
         else { return }
         lines.append(self.labelValueLine(
             "Credits",
@@ -907,8 +907,7 @@ enum CLIRenderer {
             window: paceWindow,
             now: now,
             defaultWindowMinutes: resolvedKind.defaultWindowMinutes,
-            workDays: workDays) else { return nil }
-        guard pace.expectedUsedPercent >= Self.paceMinimumExpectedPercent else { return nil }
+            workDays: workDays), pace.expectedUsedPercent >= Self.paceMinimumExpectedPercent else { return nil }
         return PaceComputation(pace: pace, kind: resolvedKind)
     }
 
@@ -1022,10 +1021,9 @@ enum CLIRenderer {
     }
 
     private static func combinedLastsLabel(for pace: UsagePace, provider: UsageProvider) -> String {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).pace.showsHeadroomHint else {
-            return "Lasts until reset"
-        }
-        guard let speedLabel = speedHintLabel(for: pace) else {
+        guard ProviderDescriptorRegistry.descriptor(for: provider).pace.showsHeadroomHint,
+              let speedLabel = speedHintLabel(for: pace)
+        else {
             return "Lasts until reset"
         }
         return "Lasts until reset | \(speedLabel)"

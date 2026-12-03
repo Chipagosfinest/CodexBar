@@ -2874,3 +2874,8 @@
 "My AI providers · last %d days" = "My AI providers · last %d days";
 "Same model through another provider is listed under that provider." = "Same model through another provider is listed under that provider.";
 "~%@ tokens" = "~%@ tokens";
+"Only aggregate usage, plan tier, and spend are included." = "Only aggregate usage, plan tier, and spend are included.";
+"%@ recorded" = "%@ recorded";
+"~%@ tracked spend" = "~%@ tracked spend";
+"%@ · Partial recorded spend" = "%@ · Partial recorded spend";
+"Includes Grok CLI recorded spend (not a bill): %@" = "Includes Grok CLI recorded spend (not a bill): %@";

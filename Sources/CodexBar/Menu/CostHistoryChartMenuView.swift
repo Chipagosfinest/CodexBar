@@ -721,13 +721,13 @@ struct CostHistoryChartMenuView: View {
 
         let displayCalendar = self.gregorianCalendar(timeZone: sourceCalendar.timeZone)
         let bucketCalendar = self.bucketCalendar(provider: provider, displayCalendar: displayCalendar)
-        guard let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)) else {
-            return nil
-        }
-        guard bucketCalendar.dateComponents([.year, .month, .day], from: date) == DateComponents(
-            year: year,
-            month: month,
-            day: day)
+        guard let date = bucketCalendar.date(from: DateComponents(year: year, month: month, day: day)),
+              bucketCalendar.dateComponents(
+                  [.year, .month, .day],
+                  from: date) == DateComponents(
+                  year: year,
+                  month: month,
+                  day: day)
         else { return nil }
         return displayCalendar.startOfDay(for: date)
     }
@@ -749,8 +749,9 @@ struct CostHistoryChartMenuView: View {
             entry.costUSD.flatMap { $0 >= 0 ? $0 : nil }
         }
         // An incomplete-only day keeps a selectable marker, not a fabricated zero total.
-        guard let value = value ?? (entry.incompleteRequestCount > 0 ? 0 : nil) else { return nil }
-        guard let date = self.dateFromDayKey(entry.date, provider: provider) else { return nil }
+        guard let value = value ?? (entry.incompleteRequestCount > 0 ? 0 : nil), let date = self.dateFromDayKey(
+            entry.date,
+            provider: provider) else { return nil }
         return (value, date)
     }
 
@@ -868,9 +869,11 @@ struct CostHistoryChartMenuView: View {
     }
 
     private func selectionBandRect(model: Model, proxy: ChartProxy, geo: GeometryProxy) -> CGRect? {
-        guard let key = self.selectedDateKey else { return nil }
-        guard let index = model.dateKeys.firstIndex(where: { $0.key == key }) else { return nil }
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo) else { return nil }
+        guard let key = self.selectedDateKey, let index = model.dateKeys.firstIndex(where: { $0.key == key }),
+              let geometry = self.hoverGeometry(
+                  model: model,
+                  proxy: proxy,
+                  geo: geo) else { return nil }
         return geometry.bars[index].frame
     }
 
@@ -882,9 +885,8 @@ struct CostHistoryChartMenuView: View {
     {
         // Keep the last hovered day selected when the pointer leaves the chart so the adjacent
         // model-breakdown scroller remains interactive. The selection resets with the menu view.
-        guard let location else { return }
-
-        guard let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo),
+        guard let location,
+              let geometry = self.hoverGeometry(model: model, proxy: proxy, geo: geo),
               let selection = ChartBarHoverSelection.selection(
                   at: location,
                   plotFrame: geometry.plotFrame,

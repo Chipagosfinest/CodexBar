@@ -15,6 +15,8 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
     let unpricedTokens: Int?
     let tokensUsedMaxNotSum: Bool
     let unpricedTokensUsedMaxNotSum: Bool
+    let grokRecordedCost: Double?
+    let grokRecordedCostIsPartial: Bool
 
     var isSharedPool: Bool {
         self.sharedPoolGroupID != nil && !self.partnerProviderNames.isEmpty
@@ -37,7 +39,9 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
         partnerProviderNames: [String] = [],
         unpricedTokens: Int? = nil,
         tokensUsedMaxNotSum: Bool = false,
-        unpricedTokensUsedMaxNotSum: Bool = false)
+        unpricedTokensUsedMaxNotSum: Bool = false,
+        grokRecordedCost: Double? = nil,
+        grokRecordedCostIsPartial: Bool = false)
     {
         self.provider = provider
         self.providerName = providerName
@@ -52,6 +56,8 @@ struct ShareStatsProviderPayload: Sendable, Equatable {
         self.unpricedTokens = unpricedTokens
         self.tokensUsedMaxNotSum = tokensUsedMaxNotSum
         self.unpricedTokensUsedMaxNotSum = unpricedTokensUsedMaxNotSum
+        self.grokRecordedCost = grokRecordedCost
+        self.grokRecordedCostIsPartial = grokRecordedCostIsPartial
     }
 }
 
@@ -91,17 +97,23 @@ struct ShareStatsCurrencyPayload: Sendable, Equatable, Identifiable {
     let estimatedCost: Double?
     let coveredDayCount: Int
     let isPartial: Bool
+    let grokRecordedCost: Double?
+    let grokRecordedCostIsPartial: Bool
 
     init(
         currencyCode: String,
         estimatedCost: Double?,
         coveredDayCount: Int,
-        isPartial: Bool = false)
+        isPartial: Bool = false,
+        grokRecordedCost: Double? = nil,
+        grokRecordedCostIsPartial: Bool = false)
     {
         self.currencyCode = currencyCode
         self.estimatedCost = estimatedCost
         self.coveredDayCount = coveredDayCount
         self.isPartial = isPartial
+        self.grokRecordedCost = grokRecordedCost
+        self.grokRecordedCostIsPartial = grokRecordedCostIsPartial
     }
 
     var id: String {
@@ -321,14 +333,14 @@ enum ShareStatsSanitizer {
               !value.contains(where: { $0.isNewline || $0.isASCII && $0.asciiValue.map { $0 < 0x20 } == true }),
               value.split(whereSeparator: { $0.isWhitespace }).count <= maximumWords,
               value
-                  .range(of: #"(?i)(^|[/\\])(?:Users|home|private|Volumes)([/\\]|$)"#, options: .regularExpression) ==
-                  nil,
-                  value.range(of: #"(?i)^[a-z]:\\"#, options: .regularExpression) == nil,
-                  value.range(
-                      of: #"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"#,
-                      options: .regularExpression) == nil,
-                  value.range(of: #"(?i)\b[0-9a-f]{24,}\b"#, options: .regularExpression) == nil,
-                  value.range(of: #"^[\p{L}\p{N}][\p{L}\p{N} ._+:/()\-]*$"#, options: .regularExpression) != nil
+                .range(of: #"(?i)(^|[/\\])(?:Users|home|private|Volumes)([/\\]|$)"#, options: .regularExpression) ==
+                nil,
+              value.range(of: #"(?i)^[a-z]:\\"#, options: .regularExpression) == nil,
+              value.range(
+                  of: #"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b"#,
+                  options: .regularExpression) == nil,
+              value.range(of: #"(?i)\b[0-9a-f]{24,}\b"#, options: .regularExpression) == nil,
+              value.range(of: #"^[\p{L}\p{N}][\p{L}\p{N} ._+:/()\-]*$"#, options: .regularExpression) != nil
         else { return nil }
 
         if requireModelShape {
@@ -370,7 +382,11 @@ enum ShareStatsBuilder {
                     models: hasFullModelDetail ? self.providerModels(rows: modelRows, provider: row.provider) : [],
                     sharedPoolGroupID: sharedPoolGroupIDs[row.provider],
                     unpricedTokens: self.finiteCost(row.totalCost) == nil
-                        ? row.totalTokens : (hasFullModelDetail ? self.unpricedTokens(rows: modelRows) : nil))
+                        ? row.totalTokens : (hasFullModelDetail ? self.unpricedTokens(rows: modelRows) : nil),
+                    // Grok's local cost source supplies recorded ticks, never list-price estimates.
+                    // Retain this subtotal as provenance; it is already included in totalCost.
+                    grokRecordedCost: row.provider == .grok ? self.finiteCost(row.totalCost) : nil,
+                    grokRecordedCostIsPartial: row.provider == .grok && row.costIsLowerBound)
             }
             let merged = self.sharedPools(rows, byCost: rankProvidersByCost)
             tokenSavings.append(merged.tokenSavings)
@@ -449,7 +465,9 @@ enum ShareStatsBuilder {
                 currencyCode: group.currencyCode,
                 estimatedCost: self.finiteCost(group.totalCost),
                 coveredDayCount: group.coveredDayCount,
-                isPartial: group.hasPartialCost)
+                isPartial: group.hasPartialCost,
+                grokRecordedCost: self.knownCost(group.providers.filter { $0.provider == .grok }.map(\.totalCost)),
+                grokRecordedCostIsPartial: group.providers.contains { $0.provider == .grok && $0.costIsLowerBound })
         }
         let totalTokens = self.combinedTotalTokens(model.groups.enumerated().map { index, group in
             group.totalTokens.map { max(0, $0 - tokenSavings[index]) }
@@ -607,7 +625,9 @@ enum ShareStatsBuilder {
                     estimatedCost: row.estimatedCost,
                     coveredDayCount: row.coveredDayCount,
                     models: self.rollup(row.models),
-                    unpricedTokens: row.unpricedTokens))
+                    unpricedTokens: row.unpricedTokens,
+                    grokRecordedCost: row.grokRecordedCost,
+                    grokRecordedCostIsPartial: row.grokRecordedCostIsPartial))
             }
         }
         return (result, tokenSavings)
@@ -676,7 +696,14 @@ enum ShareStatsBuilder {
             partnerProviderNames: members.dropFirst().map(\.providerName),
             unpricedTokens: unpriced,
             tokensUsedMaxNotSum: !missingDetail.isEmpty || models.contains(where: \.usedMaxNotSum),
-            unpricedTokensUsedMaxNotSum: !missingDetail.isEmpty || unpricedOverlap || hasUnknownUnpriced), tokenSavings)
+            unpricedTokensUsedMaxNotSum: !missingDetail.isEmpty || unpricedOverlap || hasUnknownUnpriced,
+            grokRecordedCost: self.knownCost(members.map(\.grokRecordedCost)),
+            grokRecordedCostIsPartial: members.contains(where: \.grokRecordedCostIsPartial)), tokenSavings)
+    }
+
+    private static func knownCost(_ costs: [Double?]) -> Double? {
+        let known = costs.compactMap(self.finiteCost)
+        return known.isEmpty ? nil : self.finiteCost(known.reduce(0, +))
     }
 
     private static func completeCost(_ costs: [Double?]) -> Double? {
@@ -813,7 +840,9 @@ enum ShareStatsFormatting {
         let primary: String
         var secondary = ""
         if let cost = provider.estimatedCost, cost.isFinite, cost >= 0 {
-            primary = L("~%@", self.currency(cost, code: provider.currencyCode))
+            primary = provider.provider == .grok && !provider.isSharedPool && provider.grokRecordedCost != nil
+                ? L("%@ recorded", self.currency(cost, code: provider.currencyCode))
+                : L("~%@", self.currency(cost, code: provider.currencyCode))
             if let unpriced = provider.unpricedTokens, unpriced > 0 {
                 secondary = provider.unpricedTokensUsedMaxNotSum
                     ? L(" known + ~%@ unpriced tokens", self.compactCount(unpriced))
@@ -885,11 +914,14 @@ enum ShareStatsFormatting {
         lines.append(contentsOf: payload.currencies.map { currency in
             let spend = currency.estimatedCost.flatMap { value -> String? in
                 guard value.isFinite, value >= 0 else { return nil }
-                return L("~%@ estimated", self.currency(value, code: currency.currencyCode))
+                return currency.grokRecordedCost != nil
+                    ? L("~%@ tracked spend", self.currency(value, code: currency.currencyCode))
+                    : L("~%@ estimated", self.currency(value, code: currency.currencyCode))
             } ?? L("No dollar data")
             let coverage = self.coverageFraction(covered: currency.coveredDayCount, payload: payload)
             return L("%@: %@ · coverage %@", currency.currencyCode, spend, coverage)
         })
+        if let disclosure = self.grokRecordedSpendDisclosure(payload) { lines.append(disclosure) }
         lines.append("")
         lines.append(L("Top providers:"))
         for provider in payload.providers.prefix(4) {
@@ -912,5 +944,15 @@ enum ShareStatsFormatting {
         lines.append(L("Same model through another provider is listed under that provider."))
         lines.append(L("Generated locally by CodexBar · Data through %@", self.dataThrough(payload)))
         return lines.joined(separator: "\n")
+    }
+
+    static func grokRecordedSpendDisclosure(_ payload: ShareStatsPayload) -> String? {
+        let recorded = payload.currencies.compactMap { currency -> String? in
+            guard let cost = currency.grokRecordedCost else { return nil }
+            let amount = self.currency(cost, code: currency.currencyCode)
+            return currency.grokRecordedCostIsPartial ? L("%@ · Partial recorded spend", amount) : amount
+        }
+        guard !recorded.isEmpty else { return nil }
+        return L("Includes Grok CLI recorded spend (not a bill): %@", recorded.joined(separator: "; "))
     }
 }

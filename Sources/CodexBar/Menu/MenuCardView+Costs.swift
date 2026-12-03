@@ -194,8 +194,7 @@ extension UsageMenuCardView.Model {
     }
 
     static func codexCreditLimitDetail(credits: CreditsSnapshot?, now: Date) -> String? {
-        guard credits?.hasWorkspaceBalance != true else { return nil }
-        guard let limit = credits?.codexCreditLimit else { return nil }
+        guard credits?.hasWorkspaceBalance != true, let limit = credits?.codexCreditLimit else { return nil }
         var parts = [
             L("%@ used", UsageFormatter.creditsNumberString(from: limit.used)),
         ]
@@ -215,11 +214,8 @@ extension UsageMenuCardView.Model {
         preferredCurrencyCode: String = "auto",
         calendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
+        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost, enabled,
+              let snapshot else { return nil }
         let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
 
         let sessionCost = snapshot.sessionCostUSD.map {
@@ -474,10 +470,9 @@ extension UsageMenuCardView.Model {
         isClaudeAdminAPI: Bool = false,
         preferredCurrencyCode: String = "auto") -> ProviderCostSection?
     {
-        guard style != .hidden else { return nil }
-        guard let cost else { return nil }
+        guard style != .hidden, let cost else { return nil }
 
-        /// Formats a cost value using the user's currency preference.
+        // Formats a cost value using the user's currency preference.
         func formatCost(_ value: Double, providerCurrency: String? = nil) -> String {
             UsageFormatter.convertedCostString(
                 value,
@@ -556,15 +551,13 @@ extension UsageMenuCardView.Model {
                 percentLine: nil)
         }
 
-        if style == .claude {
-            if cost.limit <= 0 {
-                guard let balance = cost.balance else { return nil }
-                let value = formatCost(balance)
-                return .inlineBalance(
-                    title: L("Credits"),
-                    value: value,
-                    showsInProviderDetails: false)
-            }
+        if style == .claude, cost.limit <= 0 {
+            guard let balance = cost.balance else { return nil }
+            let value = formatCost(balance)
+            return .inlineBalance(
+                title: L("Credits"),
+                value: value,
+                showsInProviderDetails: false)
         }
 
         if style == .clawRouter, cost.limit <= 0 {

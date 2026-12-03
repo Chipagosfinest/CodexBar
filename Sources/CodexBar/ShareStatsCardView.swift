@@ -71,7 +71,8 @@ struct ShareStatsCardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 9) {
-                Text(L("EST. %@", String(describing: self.spendLabel)))
+                Text(self.payload.currencies.contains { $0.grokRecordedCost != nil }
+                    ? self.spendLabel : L("EST. %@", String(describing: self.spendLabel)))
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
@@ -128,7 +129,7 @@ struct ShareStatsCardView: View {
             .padding(.bottom, 8)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 12) {
-                    Text(L("Only aggregate usage, plan tier, and estimated spend are included."))
+                    Text(L("Only aggregate usage, plan tier, and spend are included."))
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -139,7 +140,8 @@ struct ShareStatsCardView: View {
                     }
                 }
                 .frame(height: 17)
-                Text(L("Same model through another provider is listed under that provider."))
+                Text(ShareStatsFormatting.grokRecordedSpendDisclosure(self.payload)
+                    ?? L("Same model through another provider is listed under that provider."))
                     .font(.system(size: 13.5, weight: .regular, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
