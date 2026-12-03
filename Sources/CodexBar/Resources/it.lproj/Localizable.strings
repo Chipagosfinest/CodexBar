@@ -2915,3 +2915,4 @@
 "~%@ tracked spend" = "~%@ tracked spend";
 "%@ · Partial recorded spend" = "%@ · Partial recorded spend";
 "Includes Grok CLI recorded spend (not a bill): %@" = "Includes Grok CLI recorded spend (not a bill): %@";
+"Metered + recorded" = "Metered + recorded";

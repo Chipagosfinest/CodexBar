@@ -22,7 +22,7 @@ struct SpendDashboardSummary: View {
                 // Grok-only groups already title the primary total "Recorded spend"; skip the duplicate metered tile.
                 if let metered = self.group.meteredCost, self.isGrokOnlyRecordedGroup == false {
                     SpendSummaryValue(
-                        title: self.hasGrokRecordedSpend ? L("Recorded spend") : L("Plan metered"),
+                        title: self.meteredSpendTitle,
                         value: UsageFormatter.currencyString(metered, currencyCode: self.group.currencyCode))
                 }
                 SpendSummaryValue(
@@ -68,6 +68,11 @@ struct SpendDashboardSummary: View {
             }
         }
         .padding(.vertical, 2)
+    }
+
+    var meteredSpendTitle: String {
+        guard self.group.meteredProviders.contains(.grok) else { return L("Plan metered") }
+        return self.group.meteredProviders.count == 1 ? L("Recorded spend") : L("Metered + recorded")
     }
 
     private var metadata: some View {

@@ -256,13 +256,13 @@ private struct ShareStatsProviderBlock: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .truncationMode(.tail)
-                .layoutPriority(0)
+                .layoutPriority(1)
             Spacer(minLength: 10)
             self.totalLabel
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-                .layoutPriority(1)
+                .layoutPriority(0)
         }
     }
 
@@ -275,8 +275,8 @@ private struct ShareStatsProviderBlock: View {
                 HStack(spacing: 0) {
                     self.providerTitle(includePlan: false, includePool: false)
                     self.sharedPoolLabel
-                        .fixedSize(horizontal: true, vertical: false)
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
         } else {
             self.providerTitle(includePlan: true)
@@ -299,14 +299,18 @@ private struct ShareStatsProviderBlock: View {
         return Text("\(name)\(plan)\(pool)")
     }
 
-    private var totalLabel: Text {
+    private var totalLabel: some View {
         let parts = ShareStatsFormatting.providerTotalParts(self.provider, days: self.days)
         let primary = Text(parts.primary)
             .font(.system(size: 14, weight: .semibold, design: .rounded))
         let secondary = Text(parts.secondary)
             .font(.system(size: 13.5, weight: .medium, design: .rounded))
             .foregroundStyle(.secondary)
-        return Text("\(primary)\(secondary)")
+        return ViewThatFits(in: .horizontal) {
+            Text("\(primary)\(secondary)")
+                .fixedSize(horizontal: true, vertical: false)
+            primary
+        }
     }
 }
 

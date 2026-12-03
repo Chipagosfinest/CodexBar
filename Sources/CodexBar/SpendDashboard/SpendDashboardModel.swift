@@ -241,6 +241,8 @@ struct SpendDashboardModel: Equatable, Sendable {
 
         let provenance: CostProvenance
         let meteredCost: Double?
+        /// Sources included in the metered subtotal after applying the same period guards.
+        let meteredProviders: Set<ProviderInstanceID>
         let sessions: [SessionRow]
         let projects: [ProjectRow]
         var retainedDetailUpdatedAt: Date?
@@ -285,6 +287,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             coverageAccumulator: CostUsageCoverageAccumulator = CostUsageCoverageAccumulator(),
             provenance: CostProvenance = .unknown,
             meteredCost: Double? = nil,
+            meteredProviders: Set<ProviderInstanceID> = [],
             sessions: [SessionRow] = [],
             selectedDay: Date? = nil,
             hourlyPoints: [HourlyPoint] = [],
@@ -306,6 +309,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             self.coverageAccumulator = coverageAccumulator
             self.provenance = provenance
             self.meteredCost = meteredCost
+            self.meteredProviders = meteredProviders
             self.sessions = sessions
             self.projects = projects
             self.selectedDay = selectedDay
@@ -604,6 +608,7 @@ struct SpendDashboardModel: Equatable, Sendable {
         var tokenMix = CostUsageTokenMix()
         var coverage = CostUsageCoverageAccumulator()
         var metered: Double?
+        var meteredProviders: Set<ProviderInstanceID> = []
         var hasMeteredCostAmount = false
         var sawVendorMeteredProvenance = false
         var sawEstimate = false
@@ -618,6 +623,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             {
                 hasMeteredCostAmount = true
                 metered = (metered ?? 0) + meteredCost * summary.costMultiplier
+                meteredProviders.insert(summary.input.provider)
             }
             if summary.totalCost != nil {
                 switch summary.input.snapshot.costProvenance {
@@ -676,6 +682,7 @@ struct SpendDashboardModel: Equatable, Sendable {
             coverageAccumulator: coverage,
             provenance: provenance,
             meteredCost: hasMeteredCostAmount ? metered : nil,
+            meteredProviders: meteredProviders,
             sessions: Self.sessionRows(
                 summaries: detailSummaries,
                 bounds: detailBounds,
