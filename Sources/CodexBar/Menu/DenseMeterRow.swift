@@ -41,8 +41,8 @@ extension UsageMenuCardView.Model.Metric {
             self.dailyTargetText,
             self.helpText,
         ]
-        .compactMap(\.self)
-        .joined(separator: "\n")
+            .compactMap(\.self)
+            .joined(separator: "\n")
     }
 }
 
@@ -166,7 +166,6 @@ struct TopModelsContent: View {
 
     private func color(for model: InlineUsageDashboardModel.TopModel) -> Color {
         if self.isHighlighted { return MenuHighlightStyle.secondary(true) }
-        let color = model.tier.color(dark: self.colorScheme == .dark)
-        return Color(red: color.red, green: color.green, blue: color.blue)
+        return Color(providerColor: OverviewSpendPalette.color(for: model, dark: self.colorScheme == .dark))
     }
 }

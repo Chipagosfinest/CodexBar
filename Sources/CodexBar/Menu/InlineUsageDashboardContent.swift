@@ -36,6 +36,8 @@ struct InlineUsageDashboardModel: Equatable {
         let shareFraction: Double
         let value: String
         let tier: ModelEffortTier
+        /// Set where several providers share one list, so the dot matches their segment of the spend chart.
+        var provider: UsageProvider?
 
         var shareText: String {
             self.shareFraction < 0.01 ? "<1%" : "\(Int((self.shareFraction * 100).rounded()))%"

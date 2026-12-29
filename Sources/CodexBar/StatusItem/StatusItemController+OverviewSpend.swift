@@ -126,7 +126,7 @@ struct OverviewSpendSummaryCardView: View {
                     .lineLimit(1)
             }
             if let daily {
-                OverviewDailySpendStrip(daily: daily)
+                OverviewStackedSpendChart(daily: daily)
             }
             if !self.topModels.isEmpty {
                 TopModelsContent(models: self.topModels, title: L("TOP MODELS"))
@@ -193,7 +193,8 @@ extension StatusItemController {
                     value: usesCost
                         ? UsageFormatter.currencyString(row.totalCost ?? 0, currencyCode: group.currencyCode)
                         : UsageFormatter.tokenCountString(row.totalTokens ?? 0),
-                    tier: .classify(row.modelName))
+                    tier: .classify(row.modelName),
+                    provider: row.provider)
             }
     }
 

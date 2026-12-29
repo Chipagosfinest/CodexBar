@@ -277,36 +277,6 @@ struct OverviewAttentionRowView: View {
 
 // MARK: - Daily spend and model mix
 
-struct OverviewDailySpend: Equatable {
-    let points: [MenuUsageBarPoint]
-    let todayText: String
-}
-
-/// Today's spend beside one 30-day spark across every provider. Hovering a bar swaps the label for that day.
-struct OverviewDailySpendStrip: View {
-    let daily: OverviewDailySpend
-    @State private var selectedPointID: String?
-    @Environment(\.menuItemHighlighted) private var isHighlighted
-
-    var body: some View {
-        let hover = self.daily.points.first { $0.id == self.selectedPointID }?.hoverSummary
-        HStack(alignment: .center, spacing: 8) {
-            Text(hover ?? self.daily.todayText)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(MenuHighlightStyle.secondary(self.isHighlighted))
-                .lineLimit(1)
-                .frame(minWidth: 84, alignment: .leading)
-                .layoutPriority(1)
-            MenuUsageBarStrip(
-                points: self.daily.points,
-                baseColor: Color.primary.opacity(0.5),
-                selection: self.$selectedPointID)
-                .frame(height: 18)
-        }
-    }
-}
-
 /// The top models on one line. Spend per model is one level down, in this row's submenu.
 struct OverviewModelMixRowView: View {
     let models: [InlineUsageDashboardModel.TopModel]
@@ -369,7 +339,6 @@ struct OverviewModelMixRowView: View {
 
     private func color(for model: InlineUsageDashboardModel.TopModel) -> Color {
         if self.isHighlighted { return MenuHighlightStyle.secondary(true) }
-        let color = model.tier.color(dark: self.colorScheme == .dark)
-        return Color(red: color.red, green: color.green, blue: color.blue)
+        return Color(providerColor: OverviewSpendPalette.color(for: model, dark: self.colorScheme == .dark))
     }
 }

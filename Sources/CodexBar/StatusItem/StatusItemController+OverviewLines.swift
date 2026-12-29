@@ -234,6 +234,7 @@ extension StatusItemController {
                 summary.pricingCoverageText,
                 summary.provenanceText,
                 "daily=\(daily != nil)",
+                "legend=\(daily?.legend.map(\.id) ?? [])",
             ].joined(separator: "|"),
             containsInteractiveControls: daily != nil))
         if let modelsItem = self.makeOverviewModelsItem(model: model, width: menuWidth) {
@@ -281,22 +282,36 @@ extension StatusItemController {
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate("MMMd")
         formatter.timeZone = group.timeZone
+        let inRange = summaries.filter { $0.key >= first && $0.key <= last }.values
+        let legend = OverviewDailySpend.legend(rows: inRange.flatMap(\.providers))
         var points: [MenuUsageBarPoint] = []
+        var stacks: [String: [OverviewDailySpend.Segment]] = [:]
         var day = first
         while day <= last {
             let cost = summaries[day]?.totalCost
             let valueText = cost.map { UsageFormatter.currencyString($0, currencyCode: group.currencyCode) }
             let summary = "\(formatter.string(from: day)): \(valueText ?? L("Unknown"))"
+            let id = "\(day.timeIntervalSince1970)"
+            let rows = summaries[day]?.providers ?? []
+            stacks[id] = OverviewDailySpend.segments(rows: rows, legend: legend)
+            let breakdown = rows.filter { ($0.totalCost ?? 0) > 0 }.compactMap { row in
+                row.totalCost
+                    .map { "\(row.displayName) \(UsageFormatter.currencyString($0, currencyCode: group.currencyCode))" }
+            }
             points.append(MenuUsageBarPoint(
-                id: "\(day.timeIntervalSince1970)",
+                id: id,
                 value: cost,
                 hoverSummary: summary,
-                accessibilityValue: summary))
+                accessibilityValue: ([summary] + breakdown).joined(separator: ", ")))
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = next
         }
         let today = summaries[calendar.startOfDay(for: Date())]?.totalCost
         let todayCost = today.map { UsageFormatter.currencyString($0, currencyCode: group.currencyCode) } ?? "—"
-        return OverviewDailySpend(points: points, todayText: "\(L("Today")) \(todayCost)")
+        return OverviewDailySpend(
+            points: points,
+            todayText: "\(L("Today")) \(todayCost)",
+            stacks: stacks,
+            legend: legend)
     }
 }
