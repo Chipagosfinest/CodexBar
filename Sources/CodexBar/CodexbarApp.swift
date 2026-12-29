@@ -27,6 +27,7 @@ enum CodexBarEntryPoint {
             exit(CodexBarCoreResourceSmoke.run())
         }
         #if DEBUG
+        if PackagedCursorProof.runIfRequested() { return }
         if MenuBarLayoutNativeProof.runIfRequested() {
             return
         }
