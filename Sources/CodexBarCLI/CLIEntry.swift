@@ -18,6 +18,14 @@ import FoundationNetworking
 @main
 enum CodexBarCLI {
     static func main() async {
+        #if DEBUG && os(macOS)
+        do {
+            if try PackagedCooldownProof.runIfRequested() { return }
+        } catch {
+            FileHandle.standardError.write(Data("Packaged cooldown proof failed: \(error)\n".utf8))
+            Darwin.exit(1)
+        }
+        #endif
         if CodexBarCoreResourceSmoke.isRequested() {
             #if canImport(Darwin)
             Darwin.exit(CodexBarCoreResourceSmoke.run())
